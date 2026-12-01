@@ -69,7 +69,8 @@ class PhonePushDevice extends UnavailablePushDevice {
   }
 }
 
-/// FCM registration plus local presentation of foreground Android messages.
+/// FCM registration plus local presentation of foreground messages
+/// (Android and iOS).
 class FirebasePushDevice extends PhonePushDevice {
   static const channel = AndroidNotificationChannel(
     'attendance_alerts',
@@ -82,9 +83,11 @@ class FirebasePushDevice extends PhonePushDevice {
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   bool Function()? shouldShowNotification;
 
+  bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
   bool get _ready =>
       !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
+      (defaultTargetPlatform == TargetPlatform.android || _isIOS) &&
       Firebase.apps.isNotEmpty;
 
   Future<void> initialize() async {
@@ -92,6 +95,12 @@ class FirebasePushDevice extends PhonePushDevice {
     await _notifications.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_notification'),
+        // Permission is requested after login (ParentApi._startPush), not at launch.
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestSoundPermission: false,
+          requestBadgePermission: false,
+        ),
       ),
     );
     await _notifications
@@ -124,6 +133,7 @@ class FirebasePushDevice extends PhonePushDevice {
               importance: Importance.high,
               priority: Priority.high,
             ),
+            iOS: const DarwinNotificationDetails(),
           ),
         );
       } catch (_) {
@@ -133,8 +143,22 @@ class FirebasePushDevice extends PhonePushDevice {
   }
 
   @override
-  Future<String?> token() async =>
-      _ready ? FirebaseMessaging.instance.getToken() : null;
+  Future<String?> token() async {
+    if (!_ready) return null;
+    // On iOS the FCM token needs the APNs token, which can arrive a moment
+    // after launch or after the permission prompt. If it is still missing,
+    // return null; the next app resume re-registers.
+    if (_isIOS && !await _waitForApnsToken()) return null;
+    return FirebaseMessaging.instance.getToken();
+  }
+
+  Future<bool> _waitForApnsToken() async {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      if (await FirebaseMessaging.instance.getAPNSToken() != null) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    return false;
+  }
 
   @override
   Stream<String> get tokenRefresh =>
