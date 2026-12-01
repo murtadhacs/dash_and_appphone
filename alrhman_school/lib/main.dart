@@ -20,7 +20,10 @@ import 'widgets/fade_route.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    // iOS reads ios/Runner/GoogleService-Info.plist, Android google-services.json.
     await Firebase.initializeApp();
   }
   final services = AppServices.create();
