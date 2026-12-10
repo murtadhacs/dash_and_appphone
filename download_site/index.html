@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.classList.add('js')</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تطبيق الرحمن الابتدائية | لأولياء الأمور</title>
+<meta name="description" content="تطبيق مدرسة الرحمن الابتدائية لأولياء الأمور: إشعار فوري عند وصول ابنك وانصرافه، وسجل الحضور، والجدول الدراسي، والقسط المتبقي. حمّله للأندرويد أو الآيفون.">
+<meta name="theme-color" content="#E8E9EE">
+<meta property="og:type" content="website">
+<meta property="og:title" content="تطبيق الرحمن الابتدائية لأولياء الأمور">
+<meta property="og:description" content="اطمئن على ابنك لحظة بلحظة: الحضور، والانصراف، والجدول، والقسط، في تطبيق واحد.">
+<meta property="og:image" content="assets/og-image.jpg">
+<meta property="og:locale" content="ar_IQ">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* Tokens taken from the app (lib/theme/app_colors.dart, AppShadows.sm) */
+:root{
+  --bg:#E8E9EE; --card:#FFFFFF; --ink:#3F3F46; --mut:#969AB8; --faint:#C4C7D6;
+  --pur:#A91FAF; --pur-h:#921897; --chip:#F2F3F7; --inset:#F5F6FA;
+  --green:#10B981; --amber:#F59E0B; --red:#EF4444;
+  --sh:0 8px 24px rgba(40,44,70,.09),0 1px 3px rgba(40,44,70,.06);
+  --sh-lift:0 18px 44px rgba(40,44,70,.14),0 2px 6px rgba(40,44,70,.06);
+  --sh-btn:0 10px 24px rgba(169,31,175,.28),0 2px 6px rgba(40,44,70,.10);
+  --grad:linear-gradient(135deg,#A91FAF 0%,#7E1A8C 55%,#4F5CF5 140%);
+  --r-card:24px; --r-btn:18px;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{font-family:'Cairo','Segoe UI',Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+html{overflow-x:hidden;overflow-x:clip}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid rgba(169,31,175,.45);outline-offset:3px;border-radius:12px}
+.wrap{width:min(1120px,100% - 32px);margin-inline:auto}
+.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+
+/* ---------- top bar ---------- */
+.top{position:sticky;top:0;z-index:30;padding:14px 0;transition:background .3s,box-shadow .3s}
+.top.scrolled{background:rgba(232,233,238,.86);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);box-shadow:0 1px 0 rgba(40,44,70,.06)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:44px;height:44px}
+.brand b{font-size:16px;font-weight:800;line-height:1.2;display:block}
+.brand small{font-size:12px;color:var(--mut);display:block;line-height:1.3}
+.top-cta{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:999px;background:var(--card);
+  box-shadow:var(--sh);font-size:14px;font-weight:700;color:var(--pur);transition:transform .2s var(--ease),box-shadow .2s}
+.top-cta:hover{transform:translateY(-1px);box-shadow:var(--sh-lift)}
+.top-cta svg{width:18px;height:18px}
+
+/* ---------- hero ---------- */
+.hero{position:relative;padding:28px 0 64px}
+.hero::before{content:"";position:absolute;inset:-10% -20% auto auto;width:70vw;max-width:820px;aspect-ratio:1;
+  background:radial-gradient(closest-side,rgba(169,31,175,.13),rgba(79,92,245,.06) 55%,transparent 72%);
+  pointer-events:none;z-index:0;left:-12vw;right:auto;top:-6vw}
+.hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:1.02fr .98fr;align-items:center;gap:40px}
+.pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;background:var(--card);
+  box-shadow:var(--sh);font-size:13px;font-weight:700;color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none;position:relative}
+.dot.p{background:var(--pur)}
+.dot.live::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:var(--green);opacity:.35;animation:ping 2.2s var(--ease) infinite}
+@keyframes ping{0%{transform:scale(.6);opacity:.45}80%,100%{transform:scale(1.9);opacity:0}}
+h1{font-size:clamp(34px,5.4vw,58px);font-weight:900;line-height:1.25;margin:20px 0 16px;letter-spacing:-.5px}
+h1 em{font-style:normal;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:clamp(16px,1.6vw,18.5px);color:#6B6F8A;max-width:520px;line-height:1.85}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:12px;min-height:62px;padding:10px 22px 10px 26px;border-radius:var(--r-btn);
+  font-weight:700;transition:transform .2s var(--ease),box-shadow .2s,background .2s}
+.btn svg{width:26px;height:26px;flex:none}
+.btn .t{display:flex;flex-direction:column;line-height:1.25;text-align:right}
+.btn .t small{font-size:12px;font-weight:600;opacity:.8}
+.btn .t span{font-size:17px}
+.btn-primary{background:var(--pur);color:#fff;box-shadow:var(--sh-btn)}
+.btn-primary:hover{background:var(--pur-h);transform:translateY(-2px)}
+.btn-primary:active{transform:translateY(0) scale(.98)}
+.btn-light{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+.btn-light:hover{transform:translateY(-2px);box-shadow:var(--sh-lift)}
+.btn-light:active{transform:translateY(0) scale(.98)}
+.btn[hidden]{display:none}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;font-size:13px;color:var(--mut);font-weight:600}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+.meta svg{width:16px;height:16px;color:var(--mut)}
+
+/* QR for desktop visitors */
+.qr{display:none;align-items:center;gap:16px;margin-top:26px;padding:14px 18px 14px 14px;border-radius:var(--r-card);
+  background:var(--card);box-shadow:var(--sh);width:max-content;max-width:100%}
+.qr.on{display:flex}
+.qr canvas,.qr img{width:92px;height:92px;border-radius:12px;background:#fff}
+.qr b{display:block;font-size:14px}
+.qr small{display:block;font-size:12.5px;color:var(--mut);max-width:220px;line-height:1.6}
+
+/* phones */
+.stage{position:relative;height:620px;display:flex;justify-content:center;align-items:center}
+.phone{position:absolute;width:262px;aspect-ratio:390/844;border-radius:46px;background:#fff;padding:9px;
+  box-shadow:0 40px 80px rgba(40,44,70,.20),0 10px 24px rgba(40,44,70,.10)}
+.phone::before{content:"";position:absolute;top:18px;left:50%;width:78px;height:22px;margin-left:-39px;border-radius:12px;background:#1F2130;z-index:2}
+.phone img{width:100%;height:100%;object-fit:cover;border-radius:37px;background:var(--bg)}
+.phone.mid{z-index:3;animation:floaty 7s ease-in-out infinite}
+.phone.side{width:226px;opacity:.97}
+.phone.right{z-index:2;transform:translateX(150px) rotate(7deg) translateY(26px)}
+.phone.left{z-index:1;transform:translateX(-150px) rotate(-7deg) translateY(26px)}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.toast{position:absolute;z-index:4;top:64px;right:-6px;width:290px;display:flex;gap:12px;align-items:flex-start;
+  padding:14px 16px;border-radius:22px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:var(--sh-lift);animation:toastIn .9s .9s var(--ease) both}
+.toast .ic{width:26px;height:26px;color:var(--pur);flex:none;margin-top:2px}
+.toast b{font-size:14px;display:flex;align-items:center;gap:6px}
+.toast p{font-size:13px;color:#6B6F8A;line-height:1.6}
+.toast time{font-size:11.5px;color:var(--mut);margin-inline-start:auto;font-weight:600}
+.toast .row{display:flex;align-items:center;gap:8px}
+@keyframes toastIn{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+
+/* ---------- sections ---------- */
+section{padding:72px 0}
+.sec-head{text-align:center;max-width:620px;margin:0 auto 40px}
+.sec-head .pill{margin-bottom:14px}
+h2{text-wrap:balance;font-size:clamp(26px,3.6vw,38px);font-weight:900;line-height:1.35;letter-spacing:-.3px}
+.sec-head p{color:#6B6F8A;margin-top:10px;font-size:16.5px}
+
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--card);border-radius:var(--r-card);box-shadow:var(--sh);padding:24px;transition:transform .3s var(--ease),box-shadow .3s}
+.card:hover{transform:translateY(-3px);box-shadow:var(--sh-lift)}
+.card .ic{width:30px;height:30px;color:var(--pur);margin-bottom:16px}
+.card h3{font-size:17.5px;font-weight:800;line-height:1.5;display:flex;align-items:center;gap:8px}
+.card p{font-size:14.5px;color:#6B6F8A;margin-top:6px;line-height:1.8}
+
+/* screens strip */
+.screens{display:flex;justify-content:safe center;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 16px 34px;margin:0 -16px;
+  scrollbar-width:none;overscroll-behavior-x:contain;min-width:0}
+.screens::-webkit-scrollbar{display:none}
+.screens figure{flex:none;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+.screens .phone{position:relative;width:236px;animation:none;box-shadow:var(--sh-lift)}
+.screens figcaption{font-size:14px;font-weight:700;display:flex;align-items:center;gap:7px}
+.screens-wrap{display:block}
+
+/* install */
+.install{display:grid;grid-template-columns:1.25fr .75fr;gap:16px;align-items:stretch}
+.steps{display:flex;flex-direction:column;gap:12px}
+.step{display:flex;gap:16px;align-items:flex-start}
+.num{width:38px;height:38px;flex:none;border-radius:12px;background:var(--chip);color:var(--pur);font-weight:800;font-size:16px;
+  display:flex;align-items:center;justify-content:center}
+.step b{display:block;font-size:16px;font-weight:800}
+.step p{font-size:14.5px;color:#6B6F8A;line-height:1.8}
+.note{margin-top:6px;padding:14px 16px;border-radius:18px;background:var(--inset);font-size:14px;color:#6B6F8A;display:flex;gap:10px;line-height:1.75}
+.note .dot{background:var(--amber);margin-top:8px}
+.ios-card{display:flex;flex-direction:column;justify-content:space-between;gap:18px;background:var(--grad);color:#fff}
+.ios-card:hover{transform:none}
+.ios-card h3{font-size:20px}
+.ios-card p{color:rgba(255,255,255,.86)}
+.ios-card .btn-light{color:var(--ink);align-self:flex-start}
+.ios-card .soon{font-size:14px;font-weight:700;background:rgba(255,255,255,.16);padding:10px 14px;border-radius:14px;align-self:flex-start}
+
+/* faq */
+.faq{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+details{background:var(--card);border-radius:20px;box-shadow:var(--sh);overflow:hidden}
+summary{list-style:none;cursor:pointer;padding:18px 22px;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary svg{width:20px;height:20px;color:var(--pur);transition:transform .3s var(--ease);flex:none}
+details[open] summary svg{transform:rotate(180deg)}
+details .a{padding:0 22px 20px;color:#6B6F8A;font-size:15px;line-height:1.85}
+details .a a{color:var(--pur);font-weight:700}
+
+/* footer */
+footer{padding:40px 0 120px}
+.foot{background:var(--card);border-radius:28px;box-shadow:var(--sh);padding:28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px}
+.foot .links{display:flex;flex-wrap:wrap;gap:8px}
+.foot .links a{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;background:var(--chip);font-size:13.5px;font-weight:700;transition:background .2s}
+.foot .links a:hover{background:#E9EAF1}
+.foot .links svg{width:16px;height:16px;color:var(--pur)}
+.copy{text-align:center;color:var(--mut);font-size:13px;margin-top:18px}
+
+/* mobile floating download bar (mirrors the app's floating nav) */
+.dock{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:40;display:none;align-items:center;gap:12px;
+  padding:8px 8px 8px 14px;border-radius:999px;background:#fff;box-shadow:0 10px 30px rgba(40,44,70,.16),0 2px 6px rgba(40,44,70,.06);
+  transform:translateY(140%);transition:transform .45s var(--ease)}
+.dock.show{transform:none}
+.dock img{width:40px;height:40px}
+.dock .t{flex:1;line-height:1.3;min-width:0}
+.dock .t b{font-size:14px;display:block}
+.dock .t small{font-size:12px;color:var(--mut)}
+.dock a{height:46px;padding:0 20px;border-radius:999px;background:var(--pur);color:#fff;font-weight:800;font-size:14.5px;display:flex;align-items:center;gap:8px;box-shadow:var(--sh-btn);white-space:nowrap}
+.dock a svg{width:18px;height:18px}
+
+/* reveal */
+.js .rv{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.js .rv.in{opacity:1;transform:none}
+/* hero never waits for the observer: it animates in on load */
+.js .hero .rv{opacity:1;transform:none;transition:none;animation:rise .8s var(--ease) both;animation-delay:calc(var(--d,0) * 90ms)}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px) and (min-width:981px){
+  .phone{width:236px}
+  .phone.side{width:200px}
+  .phone.right{transform:translateX(118px) rotate(7deg) translateY(26px)}
+  .phone.left{transform:translateX(-118px) rotate(-7deg) translateY(26px)}
+  .toast{width:260px;right:-4px}
+}
+@media (max-width:980px){
+  .hero .wrap{grid-template-columns:1fr;gap:12px;text-align:center}
+  .lead{margin-inline:auto}
+  .ctas,.meta{justify-content:center}
+  .qr{display:none!important}
+  .stage{height:560px;margin-top:8px}
+  .toast{right:50%;margin-right:-205px}
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .install{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .top-cta{display:none}
+  .hero{padding:14px 0 40px}
+  h1{margin-top:16px}
+  .btn{width:100%;justify-content:center}
+  .btn .t{text-align:center}
+  .stage{height:500px}
+  .phone{width:224px}
+  .phone.side{width:184px}
+  .phone.right{transform:translateX(112px) rotate(7deg) translateY(30px)}
+  .phone.left{transform:translateX(-112px) rotate(-7deg) translateY(30px)}
+  .toast{width:262px;right:auto;left:50%;margin:0 0 0 -131px;top:18px}
+  section{padding:52px 0}
+  .grid{grid-template-columns:1fr;gap:12px}
+  .card{padding:20px}
+  .screens .phone{width:210px}
+  .dock{display:flex}
+  .foot{flex-direction:column;text-align:center}
+  .foot .links{justify-content:center}
+}
+@media (hover:none){.card:hover,.btn:hover,.top-cta:hover{transform:none}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .js .rv{opacity:1;transform:none}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+
+<!-- Icons (Lucide-style, stroke) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="i-android" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></symbol>
+    <symbol id="i-apple" viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.72-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.59 2.18-1.53 2.66-.39 6.6 1.1 8.75.73 1.05 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.32-3.5zM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.3-.56.65-1.05 1.68-.92 2.67.97.08 1.96-.49 2.56-1.21z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></symbol>
+    <symbol id="i-login" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17-5-5 5-5"/><path d="M5 12h12"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-mega" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  </defs>
+</svg>
+
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="الرحمن الابتدائية">
+      <img src="assets/logo.webp" alt="" width="44" height="44">
+      <span><b>الرحمن الابتدائية</b><small>تطبيق ولي الأمر</small></span>
+    </a>
+    <a class="top-cta" href="#download"><svg><use href="#i-download"/></svg>حمّل التطبيق</a>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero" id="download">
+    <div class="wrap">
+      <div>
+        <span class="pill rv" style="--d:0"><span class="dot live"></span>متوفر الآن للأندرويد والآيفون</span>
+        <h1 class="rv" style="--d:1">اطمئنّ على ابنك<br><em>لحظة بلحظة</em></h1>
+        <p class="lead rv" style="--d:2">تطبيق مدرسة الرحمن الابتدائية لأولياء الأمور. يصلك إشعار فوري عند وصول ابنك إلى المدرسة وعند انصرافه، وتتابع حضوره وجدوله وقسطه في مكان واحد.</p>
+
+        <div class="ctas rv" style="--d:3">
+          <a class="btn btn-primary" id="apkBtn" href="downloads/alrahman-parent.apk" download>
+            <svg><use href="#i-android"/></svg>
+            <span class="t"><small>تحميل مباشر</small><span>للأندرويد</span></span>
+          </a>
+          <a class="btn btn-light" id="iosBtn" href="#" target="_blank" rel="noopener" hidden>
+            <svg><use href="#i-apple"/></svg>
+            <span class="t"><small>حمّله من</small><span class="ltr">App Store</span></span>
+          </a>
+        </div>
+        <div class="meta rv" style="--d:4">
+          <span><svg><use href="#i-file"/></svg>الإصدار <span class="ltr" data-version>1.0.8</span> · <span class="ltr" data-size>52 MB</span></span>
+          <span><svg><use href="#i-check"/></svg>مجاني وبلا إعلانات</span>
+          <span><svg><use href="#i-lock"/></svg>نسخة رسمية موقّعة من المدرسة</span>
+        </div>
+
+        <div class="qr rv" id="qr" style="--d:5">
+          <div id="qrCode" aria-hidden="true"></div>
+          <div><b>تتصفح من الكمبيوتر؟</b><small>امسح الرمز بكاميرا هاتفك لتفتح هذه الصفحة وتحمّل التطبيق عليه.</small></div>
+        </div>
+      </div>
+
+      <div class="stage rv" style="--d:2" aria-label="لقطات من التطبيق">
+        <div class="phone side left"><img src="assets/screen-attendance.webp" alt="شاشة الحضور والانصراف" width="390" height="844" loading="eager"></div>
+        <div class="phone side right"><img src="assets/screen-notifications.webp" alt="شاشة الإشعارات" width="390" height="844" loading="eager"></div>
+        <div class="phone mid"><img src="assets/screen-home.webp" alt="الشاشة الرئيسية للتطبيق" width="390" height="844" fetchpriority="high"></div>
+        <div class="toast" aria-hidden="true">
+          <svg class="ic"><use href="#i-login"/></svg>
+          <div>
+            <div class="row"><b><span class="dot"></span>وصول الطالب</b><time>الآن</time></div>
+            <p>وصل علي إلى المدرسة الساعة 7:42 صباحاً.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <span class="pill"><span class="dot p"></span>ماذا يقدّم التطبيق</span>
+        <h2>كل ما يهمك عن ابنك، في تطبيق واحد</h2>
+        <p>صُمّم ليكون بسيطاً وواضحاً، تفتحه وتعرف ما تحتاجه خلال ثوانٍ.</p>
+      </div>
+      <div class="grid">
+        <article class="card rv"><svg class="ic"><use href="#i-bell"/></svg><h3>إشعار الوصول والانصراف</h3><p>يصلك إشعار فوري عندما يسجّل ابنك دخوله إلى المدرسة أو خروجه منها.</p></article>
+        <article class="card rv"><svg class="ic"><use href="#i-cal"/></svg><h3>تقويم الحضور</h3><p>أيام الحضور والغياب والإجازات لكل شهر، بنظرة واحدة.</p></article>
+        <article class="card rv"><svg class="ic"><use href="#i-book"/></svg><h3>الجدول الدراسي</h3><p>حصص اليوم والأسبوع لكل ابن من أبنائك.</p></article>
+        <article class="card rv"><svg class="ic"><use href="#i-wallet"/></svg><h3>القسط المتبقي</h3><p>تابع المتبقي من القسط الدراسي دون مراجعة المدرسة.</p></article>
+        <article class="card rv"><svg class="ic"><use href="#i-mega"/></svg><h3>تعاميم المدرسة</h3><p>إعلانات الإدارة وتنبيهاتها تصلك أولاً بأول.</p></article>
+        <article class="card rv"><svg class="ic"><use href="#i-shield"/></svg><h3>خصوصية وأمان</h3><p>لا إعلانات ولا تتبّع، وبيانات أبنائك تظهر لك وحدك.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENS -->
+  <section id="screens" style="padding-top:24px">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <span class="pill"><span class="dot p"></span>من داخل التطبيق</span>
+        <h2>واضح من أول نظرة</h2>
+      </div>
+      <div class="screens-wrap">
+        <div class="screens rv" tabindex="0" aria-label="لقطات شاشة، مرّر للمزيد">
+          <figure><div class="phone"><img src="assets/screen-home.webp" alt="الرئيسية" width="390" height="844" loading="lazy"></div><figcaption><span class="dot p"></span>الرئيسية</figcaption></figure>
+          <figure><div class="phone"><img src="assets/screen-attendance.webp" alt="الحضور" width="390" height="844" loading="lazy"></div><figcaption><span class="dot p"></span>الحضور</figcaption></figure>
+          <figure><div class="phone"><img src="assets/screen-schedule.webp" alt="الجدول" width="390" height="844" loading="lazy"></div><figcaption><span class="dot p"></span>الجدول</figcaption></figure>
+          <figure><div class="phone"><img src="assets/screen-notifications.webp" alt="الإشعارات" width="390" height="844" loading="lazy"></div><figcaption><span class="dot p"></span>الإشعارات</figcaption></figure>
+          <figure><div class="phone"><img src="assets/screen-tuition.webp" alt="القسط" width="390" height="844" loading="lazy"></div><figcaption><span class="dot p"></span>القسط</figcaption></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install" style="padding-top:24px">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <span class="pill"><span class="dot p"></span>التثبيت</span>
+        <h2>ثلاث خطوات وتبدأ</h2>
+      </div>
+      <div class="install">
+        <div class="card rv">
+          <div class="steps">
+            <div class="step"><span class="num">1</span><div><b>حمّل التطبيق</b><p>اضغط «للأندرويد» في أعلى الصفحة، وانتظر حتى يكتمل التحميل.</p></div></div>
+            <div class="step"><span class="num">2</span><div><b>افتح الملف واسمح بالتثبيت</b><p>افتح الملف من الإشعارات أو من مجلد «التنزيلات». إذا ظهرت رسالة أمان، اختر «الإعدادات» وفعّل «السماح من هذا المصدر»، ثم ارجع.</p></div></div>
+            <div class="step"><span class="num">3</span><div><b>ثبّت وسجّل دخولك</b><p>اضغط «تثبيت»، ثم ادخل برقم هاتفك وكلمة المرور (رمز PIN) التي سلّمتها لك إدارة المدرسة.</p></div></div>
+            <div class="note"><span class="dot"></span><span>إذا ظهرت رسالة «لم يتم تثبيت التطبيق»، احذف النسخة القديمة من التطبيق أولاً، ثم أعد التثبيت.</span></div>
+          </div>
+        </div>
+        <div class="card ios-card rv">
+          <div>
+            <svg class="ic" style="color:#fff"><use href="#i-apple"/></svg>
+            <h3>عندك آيفون؟</h3>
+            <p>التطبيق متوفر على App Store. حمّله مباشرة من المتجر، وسجّل دخولك بنفس رقم الهاتف ورمز PIN.</p>
+          </div>
+          <a class="btn btn-light" id="iosBtn2" href="#" target="_blank" rel="noopener" hidden>
+            <svg><use href="#i-apple"/></svg>
+            <span class="t"><small>حمّله من</small><span class="ltr">App Store</span></span>
+          </a>
+          <span class="soon" id="iosSoon">ابحث في App Store عن «الرحمن الابتدائية»</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" style="padding-top:24px">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <span class="pill"><span class="dot p"></span>أسئلة شائعة</span>
+        <h2>عندك سؤال؟</h2>
+      </div>
+      <div class="faq">
+        <details class="rv"><summary>كيف أحصل على حساب؟<svg><use href="#i-chev"/></svg></summary>
+          <div class="a">تنشئ إدارة المدرسة حساب ولي الأمر، وتسلّمك رقم الهاتف المسجّل ورمز PIN. إذا لم تستلمهما، راجع إدارة المدرسة.</div></details>
+        <details class="rv"><summary>هل التطبيق مجاني؟<svg><use href="#i-chev"/></svg></summary>
+          <div class="a">نعم، مجاني بالكامل وبلا إعلانات، ولا يطلب أي بيانات دفع.</div></details>
+        <details class="rv"><summary>هل التحميل من هذا الموقع آمن؟<svg><use href="#i-chev"/></svg></summary>
+          <div class="a">نعم. الملف هو النسخة الرسمية من التطبيق، موقّعة باسم مدرسة الرحمن الابتدائية. لا تحمّل التطبيق من أي مصدر آخر.</div></details>
+        <details class="rv"><summary>لا تصلني الإشعارات، ماذا أفعل؟<svg><use href="#i-chev"/></svg></summary>
+          <div class="a">تأكد أنك سمحت للتطبيق بالإشعارات من إعدادات الهاتف، وأن الإشعارات مفعّلة من «الإعدادات» داخل التطبيق.</div></details>
+        <details class="rv"><summary>كيف أحذف حسابي؟<svg><use href="#i-chev"/></svg></summary>
+          <div class="a">من داخل التطبيق: الإعدادات ← «حذف حساب ولي الأمر»، ثم أكّد برمز PIN. أو راسلنا على <a class="ltr" href="mailto:alrhamansupport@gmail.com">alrhamansupport@gmail.com</a>. التفاصيل في <a href="https://alrahman.up.railway.app/privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a>.</div></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot rv">
+      <div class="brand">
+        <img src="assets/logo.webp" alt="" width="44" height="44">
+        <span><b>مدرسة الرحمن الابتدائية</b><small>منذ <span class="ltr">2010</span></small></span>
+      </div>
+      <nav class="links" aria-label="روابط">
+        <a href="https://alrahman.up.railway.app/privacy.html" target="_blank" rel="noopener"><svg><use href="#i-shield"/></svg>سياسة الخصوصية</a>
+        <a href="mailto:alrhamansupport@gmail.com"><svg><use href="#i-mail"/></svg>راسلنا</a>
+        <a href="#download"><svg><use href="#i-download"/></svg>تحميل التطبيق</a>
+      </nav>
+    </div>
+    <p class="copy">© <span class="ltr" id="year">2026</span> مدرسة الرحمن الابتدائية</p>
+  </div>
+</footer>
+
+<div class="dock" id="dock" aria-hidden="true">
+  <img src="assets/logo.webp" alt="" width="40" height="40">
+  <div class="t"><b>الرحمن الابتدائية</b><small>تطبيق ولي الأمر</small></div>
+  <a href="downloads/alrahman-parent.apk" id="dockBtn" download tabindex="-1"><svg><use href="#i-download"/></svg>تحميل</a>
+</div>
+
+<script>
+/* ===== Settings: edit these when a new version is released ===== */
+const SITE = {
+  apkUrl: 'downloads/alrahman-parent.apk',
+  version: '1.0.8',
+  size: '52 MB',
+  appStoreUrl: 'https://apps.apple.com/app/id6841610728'   // leave empty to hide the App Store buttons
+};
+/* ================================================================ */
+
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+
+  document.querySelectorAll('[data-version]').forEach((el) => (el.textContent = SITE.version));
+  document.querySelectorAll('[data-size]').forEach((el) => (el.textContent = SITE.size));
+  ['#apkBtn', '#dockBtn'].forEach((s) => $(s).setAttribute('href', SITE.apkUrl));
+  $('#year').textContent = new Date().getFullYear();
+
+  // App Store buttons appear only once a link is set
+  if (SITE.appStoreUrl) {
+    ['#iosBtn', '#iosBtn2'].forEach((s) => { const b = $(s); b.href = SITE.appStoreUrl; b.hidden = false; });
+    $('#iosSoon').hidden = true;
+  }
+
+  // On an iPhone, the App Store is the main action
+  if (isIOS) {
+    const apk = $('#apkBtn'), ios = $('#iosBtn');
+    if (SITE.appStoreUrl) {
+      ios.classList.replace('btn-light', 'btn-primary');
+      apk.classList.replace('btn-primary', 'btn-light');
+      ios.parentNode.insertBefore(ios, apk);
+      const dockBtn = $('#dockBtn');
+      dockBtn.href = SITE.appStoreUrl; dockBtn.removeAttribute('download'); dockBtn.target = '_blank';
+    } else {
+      $('#dock').remove();
+    }
+  }
+
+  // QR on desktop so the visitor can open the page on their phone
+  const desktop = !isIOS && !isAndroid && window.matchMedia('(min-width: 981px)').matches;
+  if (desktop && /^https?:/.test(location.protocol)) {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    s.onload = () => {
+      try {
+        const qr = qrcode(0, 'M');
+        qr.addData(location.origin + location.pathname);
+        qr.make();
+        $('#qrCode').innerHTML = qr.createImgTag(4, 8, 'QR');
+        $('#qr').classList.add('on');
+      } catch (e) { /* leave the QR card hidden */ }
+    };
+    document.head.appendChild(s);
+  }
+
+  // Top bar shadow + mobile download dock after the hero
+  const top = $('#top'), dock = $('#dock');
+  const hero = $('.hero');
+  const onScroll = () => {
+    top.classList.toggle('scrolled', window.scrollY > 8);
+    if (dock && dock.isConnected) {
+      const show = hero.getBoundingClientRect().bottom < 80;
+      dock.classList.toggle('show', show);
+      dock.setAttribute('aria-hidden', String(!show));
+      dock.querySelector('a').tabIndex = show ? 0 : -1;
+    }
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // Reveal on scroll
+  const items = document.querySelectorAll('.rv');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    items.forEach((el) => io.observe(el));
+  } else {
+    items.forEach((el) => el.classList.add('in'));
+  }
+})();
+</script>
+</body>
+</html>

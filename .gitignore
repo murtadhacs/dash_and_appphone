@@ -1,5 +1,7 @@
 # APK files and releases
 *.apk
+# except the APK served by the download site (deployed from this repo)
+!download_site/downloads/alrahman-parent.apk
 *.aab
 releases/
 
