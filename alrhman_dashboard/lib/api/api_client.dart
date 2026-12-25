@@ -37,8 +37,11 @@ class ApiClient {
 
   String? token;
 
-  /// يُستدعى عند 401 على طلب موثَّق (انتهت الجلسة).
+  /// يُستدعى عند 401 على طلب موثَّق بالتوكن الحالي (انتهت الجلسة).
   void Function()? onUnauthorized;
+
+  /// يُستدعى عند 403 على طلب موثَّق بالتوكن الحالي (قد تكون الصلاحيات تغيّرت).
+  void Function()? onForbidden;
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = baseUrl.isEmpty
@@ -74,15 +77,18 @@ class ApiClient {
     auth: auth,
   );
 
+  /// [keepSession]: يرجع true لرسالة 401 لا تعني انتهاء الجلسة.
   Future<Map<String, dynamic>> putJson(
     String path,
-    Map<String, dynamic> body,
-  ) => _sendJson(
+    Map<String, dynamic> body, {
+    bool Function(String serverMessage)? keepSession,
+  }) => _sendJson(
     () => _http.put(
       _uri(path),
       headers: _headers(json: true),
       body: jsonEncode(body),
     ),
+    keepSession: keepSession,
   );
 
   Future<Map<String, dynamic>> deleteJson(
@@ -91,6 +97,7 @@ class ApiClient {
   }) => _sendJson(() => _http.delete(_uri(path, query), headers: _headers()));
 
   Future<ApiFile> getFile(String path, {Map<String, String>? query}) async {
+    final sentToken = token;
     final response = await _guard(
       () => _http.get(_uri(path, query), headers: _headers()),
     );
@@ -100,7 +107,7 @@ class ApiClient {
         _fileNameFrom(response.headers['content-disposition']),
       );
     }
-    throw _toException(response, auth: true);
+    throw _toException(response, auth: true, sentToken: sentToken);
   }
 
   /// هل الخادم يستجيب؟ أي رد HTTP دون 500 يعني أنه متاح (لا يحتاج توكن).
@@ -159,7 +166,9 @@ class ApiClient {
     Future<http.Response> Function() send, {
     bool auth = true,
     Duration? requestTimeout,
+    bool Function(String serverMessage)? keepSession,
   }) async {
+    final sentToken = token;
     final response = await _guard(send, requestTimeout: requestTimeout);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final decoded = _decode(response);
@@ -168,7 +177,12 @@ class ApiClient {
       }
       return decoded;
     }
-    throw _toException(response, auth: auth);
+    throw _toException(
+      response,
+      auth: auth,
+      sentToken: sentToken,
+      keepSession: keepSession,
+    );
   }
 
   Future<http.Response> _guard(
@@ -202,14 +216,25 @@ class ApiClient {
     }
   }
 
-  ApiException _toException(http.Response r, {required bool auth}) {
+  ApiException _toException(
+    http.Response r, {
+    required bool auth,
+    String? sentToken,
+    bool Function(String serverMessage)? keepSession,
+  }) {
     final body = _decode(r);
     final serverMessage = body?['message'] as String?;
     final retry = int.tryParse(r.headers['retry-after'] ?? '');
     final code = r.statusCode;
 
-    if (code == 401 && auth) {
-      onUnauthorized?.call();
+    // رد متأخر على توكن قديم لا يمس الجلسة الحالية.
+    final current = auth && sentToken == token;
+    if (code == 403 && current) onForbidden?.call();
+
+    if (code == 401 &&
+        auth &&
+        !(keepSession?.call(serverMessage ?? '') ?? false)) {
+      if (current) onUnauthorized?.call();
       return ApiException(
         statusCode: 401,
         message: 'انتهت الجلسة، سجّل الدخول من جديد',
@@ -221,7 +246,7 @@ class ApiClient {
       400 => 'بيانات غير صحيحة، راجع الحقول وحاول مرة أخرى',
       // رسالة 401 في تسجيل الدخول عربية من الخادم نفسه.
       401 => serverMessage ?? 'بيانات الدخول غير صحيحة',
-      403 => 'غير مصرّح لك بهذا الإجراء',
+      403 => 'ليس لديك صلاحية لهذا الإجراء',
       404 => 'العنصر المطلوب غير موجود',
       409 => 'العنصر موجود مسبقاً',
       413 => 'حجم الطلب كبير جداً',

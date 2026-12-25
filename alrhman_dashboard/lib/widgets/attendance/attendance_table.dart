@@ -19,8 +19,10 @@ class AttendanceTable extends StatelessWidget {
   final Map<int, Student> students;
   final bool weekend;
   final bool awaitingArrival;
-  final ValueChanged<AttendanceEntry> onRegisterExcuse;
-  final ValueChanged<AttendanceEntry> onCancelLeave;
+
+  /// null = لا يملك الحساب الصلاحية، فيُخفى الزر.
+  final ValueChanged<AttendanceEntry>? onRegisterExcuse;
+  final ValueChanged<AttendanceEntry>? onCancelLeave;
 
   const AttendanceTable({
     super.key,
@@ -38,13 +40,14 @@ class AttendanceTable extends StatelessWidget {
       return const EmptyView(message: 'لا توجد سجلات مطابقة');
     }
     return UiTable(
-      columns: const [
-        UiCol('الطالب والصف', flex: 4, minWidth: 240),
-        UiCol('الحالة', flex: 2, minWidth: 130),
-        UiCol('وقت الدخول', flex: 2, minWidth: 110),
-        UiCol('مصدر التسجيل', flex: 2, minWidth: 130),
-        UiCol('وقت الخروج', flex: 2, minWidth: 110),
-        UiCol('العمليات', flex: 2, minWidth: 150),
+      columns: [
+        const UiCol('الطالب والصف', flex: 4, minWidth: 240),
+        const UiCol('الحالة', flex: 2, minWidth: 130),
+        const UiCol('وقت الدخول', flex: 2, minWidth: 110),
+        const UiCol('مصدر التسجيل', flex: 2, minWidth: 130),
+        const UiCol('وقت الخروج', flex: 2, minWidth: 110),
+        if (onRegisterExcuse != null || onCancelLeave != null)
+          const UiCol('العمليات', flex: 2, minWidth: 150),
       ],
       rows: [for (final e in entries) _row(e)],
     );
@@ -110,25 +113,28 @@ class AttendanceTable extends StatelessWidget {
   }
 
   Widget _action(AttendanceEntry e) {
+    const none = Text('—', style: TextStyle(color: AppColors.textMuted));
     switch (e.status) {
       case PresenceStatus.absent:
+        if (onRegisterExcuse == null) return none;
         return AppButton(
           label: 'منح إجازة',
           icon: LucideIcons.calendarX,
           style: AppButtonStyle.outline,
           small: true,
-          onPressed: () => onRegisterExcuse(e),
+          onPressed: () => onRegisterExcuse!(e),
         );
       case PresenceStatus.excused:
+        if (onCancelLeave == null) return none;
         return AppButton(
           label: 'إلغاء الإجازة',
           icon: LucideIcons.trash2,
           style: AppButtonStyle.dangerSoft,
           small: true,
-          onPressed: () => onCancelLeave(e),
+          onPressed: () => onCancelLeave!(e),
         );
       case PresenceStatus.present:
-        return const Text('—', style: TextStyle(color: AppColors.textMuted));
+        return none;
     }
   }
 }

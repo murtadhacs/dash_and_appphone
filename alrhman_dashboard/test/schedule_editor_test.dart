@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'support/staff_fake.dart';
 
 const subjects = [
   'القرآن',
@@ -119,7 +120,11 @@ Future<void> pumpPage(
   );
   await t.pumpWidget(
     AppScope(
-      services: AppServices(server.client, server.api, server.store),
+      services: AppServices(
+        server.client,
+        server.api..session.value = managerSession,
+        server.store,
+      ),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
@@ -144,6 +149,7 @@ Future<void> pumpPage(
                     children: [
                       if (size.width >= 1024)
                         Sidebar(
+                          session: managerSession,
                           currentTab: NavigationTab.schedule,
                           onSelectTab: (_) {},
                         ),

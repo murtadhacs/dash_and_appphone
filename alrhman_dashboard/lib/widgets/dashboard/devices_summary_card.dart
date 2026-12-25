@@ -13,11 +13,13 @@ import '../common/pill.dart';
 class DevicesSummaryCard extends StatelessWidget {
   final List<Device> devices;
   final VoidCallback onManageDevices;
+  final bool canManage;
 
   const DevicesSummaryCard({
     super.key,
     required this.devices,
     required this.onManageDevices,
+    required this.canManage,
   });
 
   @override
@@ -30,7 +32,7 @@ class DevicesSummaryCard extends StatelessWidget {
         ? 'لا توجد أجهزة مسجّلة بعد'
         : 'جهاز الحضور - ${main.locationName.isEmpty ? main.serialNumber : main.locationName}';
     final subtitle = none
-        ? 'لا يوجد أي جهاز بصمة مفعّل، ولن تُسجَّل بصمات الطلاب. فعّل جهازاً أو أضف جهازاً جديداً.'
+        ? 'لا يوجد أي جهاز بصمة مفعّل، ولن تُسجَّل بصمات الطلاب.${canManage ? ' فعّل جهازاً أو أضف جهازاً جديداً.' : ''}'
         : 'مفعّل إدارياً · ${main!.lastSync == null ? 'لم يرسل بيانات بعد' : 'آخر مزامنة ${BaghdadTime.shortDateTime(main.lastSync!)}'}';
 
     return AppCard(
@@ -80,7 +82,7 @@ class DevicesSummaryCard extends StatelessWidget {
               ),
               const SizedBox(width: 18),
               AppButton(
-                label: 'إدارة الأجهزة',
+                label: canManage ? 'إدارة الأجهزة' : 'عرض الأجهزة',
                 icon: LucideIcons.cpu,
                 style: none ? AppButtonStyle.amber : AppButtonStyle.primary,
                 onPressed: onManageDevices,

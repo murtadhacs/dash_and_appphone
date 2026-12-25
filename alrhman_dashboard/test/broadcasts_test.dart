@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:alrhman_dashboard/api/api_client.dart';
-import 'package:alrhman_dashboard/api/admin_api.dart';
 import 'package:alrhman_dashboard/api/app_services.dart';
 import 'package:alrhman_dashboard/api/token_store.dart';
 import 'package:alrhman_dashboard/models/broadcast.dart';
@@ -9,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'schedule_and_leaves_test.dart' show host, jsonResponse, tap;
+import 'support/staff_fake.dart';
 
 Map<String, dynamic> logItem(int id) => {
   'id': id,
@@ -63,7 +63,7 @@ void main() {
       await t.pumpWidget(
         host(
           AppScope(
-            services: AppServices(client, AdminApi(client, store), store),
+            services: AppServices(client, managerApi(client, store), store),
             child: SingleChildScrollView(child: const BroadcastsScreen()),
           ),
         ),
@@ -187,7 +187,7 @@ void main() {
       await t.pumpWidget(
         host(
           AppScope(
-            services: AppServices(client, AdminApi(client, store), store),
+            services: AppServices(client, managerApi(client, store), store),
             child: SingleChildScrollView(child: const BroadcastsScreen()),
           ),
         ),

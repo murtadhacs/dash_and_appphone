@@ -15,6 +15,9 @@ import '../common/pill.dart';
 class DeviceCard extends StatelessWidget {
   final Device device;
   final bool busy;
+
+  /// أزرار التعديل والتعطيل (`devices.manage`).
+  final bool canManage;
   final VoidCallback onEditLocation;
   final VoidCallback onToggle;
 
@@ -22,6 +25,7 @@ class DeviceCard extends StatelessWidget {
     super.key,
     required this.device,
     required this.busy,
+    required this.canManage,
     required this.onEditLocation,
     required this.onToggle,
   });
@@ -112,35 +116,36 @@ class DeviceCard extends StatelessWidget {
               ],
             ),
           ),
-          Row(
-            children: [
-              AppButton(
-                label: 'تعديل الموقع',
-                icon: LucideIcons.pencil,
-                style: AppButtonStyle.outline,
-                small: true,
-                onPressed: busy ? null : onEditLocation,
-              ),
-              const SizedBox(width: 10),
-              if (busy)
-                const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
+          if (canManage)
+            Row(
+              children: [
                 AppButton(
-                  label: active ? 'تعطيل' : 'تفعيل',
-                  icon: active ? LucideIcons.pause : LucideIcons.check,
-                  style: active
-                      ? AppButtonStyle.dangerSoft
-                      : AppButtonStyle.amber,
+                  label: 'تعديل الموقع',
+                  icon: LucideIcons.pencil,
+                  style: AppButtonStyle.outline,
                   small: true,
-                  tooltip: active ? 'تعطيل الجهاز' : 'تفعيل الجهاز',
-                  onPressed: onToggle,
+                  onPressed: busy ? null : onEditLocation,
                 ),
-            ],
-          ),
+                const SizedBox(width: 10),
+                if (busy)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  AppButton(
+                    label: active ? 'تعطيل' : 'تفعيل',
+                    icon: active ? LucideIcons.pause : LucideIcons.check,
+                    style: active
+                        ? AppButtonStyle.dangerSoft
+                        : AppButtonStyle.amber,
+                    small: true,
+                    tooltip: active ? 'تعطيل الجهاز' : 'تفعيل الجهاز',
+                    onPressed: onToggle,
+                  ),
+              ],
+            ),
         ],
       ),
     );

@@ -53,9 +53,8 @@ class AppDropdown<T> extends StatelessWidget {
         for (final i in items)
           DropdownMenuItem<T>(value: i.value, child: Text(i.label)),
       ],
-      onChanged: (v) {
-        if (v != null) onChanged(v);
-      },
+      // القيمة null خيار صحيح («الكل») عندما يكون T قابلاً لها.
+      onChanged: (v) => onChanged(v as T),
     );
   }
 }

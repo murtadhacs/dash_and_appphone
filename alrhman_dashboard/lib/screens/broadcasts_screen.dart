@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../api/app_services.dart';
 import '../api/api_exception.dart';
 import '../core/app_colors.dart';
+import '../core/permissions.dart';
 import '../models/broadcast.dart';
 import '../models/student.dart';
 import '../widgets/common/app_button.dart';
@@ -38,12 +39,15 @@ class _BroadcastsScreenState extends State<BroadcastsScreen> {
       _hasMore = false;
   int? _before;
   int? _previewCount;
+
+  bool _can(String permission) => AppScope.of(context).can(permission);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _loadStudents();
+    if (_can(P.broadcastsSend) && _can(P.studentsView)) _loadStudents();
     _loadLog();
   }
 
@@ -70,7 +74,7 @@ class _BroadcastsScreenState extends State<BroadcastsScreen> {
   }
 
   Future<void> _loadLog({bool more = false}) async {
-    if (_loading) return;
+    if (_loading || !_can(P.broadcastsViewLog)) return;
     setState(() {
       _loading = true;
       _logError = null;
@@ -320,12 +324,15 @@ class _BroadcastsScreenState extends State<BroadcastsScreen> {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: SegTabs<String>(
-                items: const [
-                  ('all', 'الجميع'),
-                  ('parent', 'ولي أمر'),
-                  ('grade', 'صف'),
-                  ('section', 'شعبة'),
-                  ('class', 'صف وشعبة'),
+                // الاختيار يأتي من قائمة الطلاب، وولي الأمر يُعرَف برقم هاتفه.
+                items: [
+                  const ('all', 'الجميع'),
+                  if (_can(P.studentsView)) ...[
+                    if (_can(P.studentsContacts)) const ('parent', 'ولي أمر'),
+                    const ('grade', 'صف'),
+                    const ('section', 'شعبة'),
+                    const ('class', 'صف وشعبة'),
+                  ],
                 ],
                 value: _audience,
                 onChanged: (v) {
@@ -504,17 +511,22 @@ class _BroadcastsScreenState extends State<BroadcastsScreen> {
       ),
     );
 
+    final canSend = _can(P.broadcastsSend);
+    final canLog = _can(P.broadcastsViewLog);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'التواصل والإعلانات',
-          cta: AppButton(
-            label: 'تحديث السجل',
-            icon: LucideIcons.refreshCw,
-            style: AppButtonStyle.outline,
-            onPressed: _loading ? null : _loadLog,
-          ),
+          cta: !canLog
+              ? null
+              : AppButton(
+                  label: 'تحديث السجل',
+                  icon: LucideIcons.refreshCw,
+                  style: AppButtonStyle.outline,
+                  onPressed: _loading ? null : _loadLog,
+                ),
         ),
         if (widget.tabs != null) ...[
           const SizedBox(height: 24),
@@ -525,7 +537,11 @@ class _BroadcastsScreenState extends State<BroadcastsScreen> {
         ],
         const SizedBox(height: 24),
         LayoutBuilder(
-          builder: (context, c) => c.maxWidth >= 1000
+          builder: (context, c) => !canSend
+              ? history
+              : !canLog
+              ? form
+              : c.maxWidth >= 1000
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

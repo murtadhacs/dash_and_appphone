@@ -16,6 +16,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'support/staff_fake.dart';
 
 final _png = File('assets/images/logo.png').readAsBytesSync();
 Map<String, dynamic> _banner({String title = 'إعلان المدرسة'}) => {
@@ -123,7 +124,7 @@ void main() {
       final store = MemoryTokenStore();
       await tester.pumpWidget(
         AppScope(
-          services: AppServices(client, AdminApi(client, store), store),
+          services: AppServices(client, managerApi(client, store), store),
           child: MaterialApp(
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar')],
@@ -271,7 +272,7 @@ void main() {
       final store = MemoryTokenStore();
       await tester.pumpWidget(
         AppScope(
-          services: AppServices(client, AdminApi(client, store), store),
+          services: AppServices(client, managerApi(client, store), store),
           child: MaterialApp(
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar')],

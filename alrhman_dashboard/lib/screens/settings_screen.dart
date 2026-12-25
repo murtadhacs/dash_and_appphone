@@ -6,6 +6,7 @@ import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
 import '../core/iraqi_phone.dart';
+import '../core/permissions.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_card.dart';
 import '../widgets/common/pill.dart';
@@ -129,10 +130,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = AppScope.of(context).can(P.settingsEdit);
     final header = PageHeader(
       title: 'إعدادات المدرسة',
       badge: !_loaded
           ? null
+          : !canEdit
+          ? headerBadge('للقراءة فقط', BadgeTone.gray)
           : _dirty
           ? Pill.tone('تغييرات غير محفوظة', BadgeTone.warn)
           : Pill.tone('جميع الإعدادات محدثة', BadgeTone.ok),
@@ -149,11 +153,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     }
 
-    const intro = Column(
+    final intro = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        const Text(
           'بيانات\nالمدرسة',
           style: TextStyle(
             fontSize: 38,
@@ -162,10 +166,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: AppColors.text,
           ),
         ),
-        SizedBox(height: 14),
+        const SizedBox(height: 14),
         Text(
-          'اسم المدرسة ورقم واتساب يظهران لأولياء الأمور في التطبيق، ويمكنك تعديلهما وحفظهما في أي وقت.',
-          style: TextStyle(fontSize: 14, height: 1.7, color: AppColors.textSub),
+          canEdit
+              ? 'اسم المدرسة ورقم واتساب يظهران لأولياء الأمور في التطبيق، ويمكنك تعديلهما وحفظهما في أي وقت.'
+              : 'اسم المدرسة ورقم واتساب يظهران لأولياء الأمور في التطبيق.',
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.7,
+            color: AppColors.textSub,
+          ),
         ),
       ],
     );
@@ -207,6 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 6),
                   AppTextField(
                     controller: _name,
+                    readOnly: !canEdit,
                     prefixIcon: LucideIcons.graduationCap,
                     requiredField: true,
                     onChanged: (_) => setState(() {}),
@@ -216,6 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 6),
                   AppTextField(
                     controller: _whatsapp,
+                    readOnly: !canEdit,
                     ltr: true,
                     hint: '07XXXXXXXXX',
                     keyboardType: TextInputType.phone,
@@ -234,25 +246,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'يُطبَّع الرقم تلقائياً بصيغة الهاتف العراقي، ويستخدمه ولي الأمر للتواصل مع الإدارة.',
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
-                  const SizedBox(height: 24),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      AppButton(
-                        label: _saving ? 'جارٍ الحفظ...' : 'حفظ التغييرات',
-                        icon: LucideIcons.save,
-                        style: AppButtonStyle.amber,
-                        onPressed: (!_dirty || _saving) ? null : _save,
-                      ),
-                      AppButton(
-                        label: 'استعادة القيم المحفوظة',
-                        icon: LucideIcons.undo2,
-                        style: AppButtonStyle.outline,
-                        onPressed: (!_dirty || _saving) ? null : _reset,
-                      ),
-                    ],
-                  ),
+                  if (canEdit) ...[
+                    const SizedBox(height: 24),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        AppButton(
+                          label: _saving ? 'جارٍ الحفظ...' : 'حفظ التغييرات',
+                          icon: LucideIcons.save,
+                          style: AppButtonStyle.amber,
+                          onPressed: (!_dirty || _saving) ? null : _save,
+                        ),
+                        AppButton(
+                          label: 'استعادة القيم المحفوظة',
+                          icon: LucideIcons.undo2,
+                          style: AppButtonStyle.outline,
+                          onPressed: (!_dirty || _saving) ? null : _reset,
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -271,7 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(width: 340, child: intro),
+                    SizedBox(width: 340, child: intro),
                     const SizedBox(width: 28),
                     Expanded(
                       child: Align(

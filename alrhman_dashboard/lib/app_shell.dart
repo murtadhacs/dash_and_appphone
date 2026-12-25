@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'api/api_exception.dart';
 import 'api/app_services.dart';
 import 'core/app_colors.dart';
+import 'core/permissions.dart';
 import 'core/responsive.dart';
 import 'core/school_day_info.dart';
 import 'models/navigation_tab.dart';
+import 'models/session.dart';
 import 'screens/academic_year_screen.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/activity_log_screen.dart';
@@ -18,8 +21,12 @@ import 'screens/schedule_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/devices_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/my_account_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/staff_accounts_screen.dart';
 import 'screens/students_screen.dart';
+import 'widgets/common/app_button.dart';
+import 'widgets/common/async_states.dart';
 import 'widgets/layout/shell_scope.dart';
 import 'widgets/layout/sidebar.dart';
 
@@ -38,6 +45,9 @@ class _AppShellState extends State<AppShell> {
 
   NavigationTab _tab = NavigationTab.login;
   bool _booting = true;
+
+  /// تعذرت قراءة الحساب عند التشغيل: شاشة إعادة محاولة بدل افتراض أي صلاحية.
+  String? _bootError;
   bool _started = false;
   bool? _serverOnline;
   Timer? _pingTimer;
@@ -55,21 +65,66 @@ class _AppShellState extends State<AppShell> {
 
     final services = AppScope.of(context);
     // عند 401 على أي طلب موثَّق: نرجع لشاشة الدخول.
-    services.client.onUnauthorized = () {
-      services.api.logout();
-      if (mounted) setState(() => _tab = NavigationTab.login);
-    };
-    services.api.restoreSession().then((has) {
-      if (!mounted) return;
-      setState(() {
-        _tab = has ? NavigationTab.dashboard : NavigationTab.login;
-        _booting = false;
-      });
-      if (has) _loadDayInfo();
-    });
+    services.client.onUnauthorized = _endSession;
+    services.client.onForbidden = services.api.refreshAfterForbidden;
+    _restore();
     _ping();
     _pingTimer = Timer.periodic(const Duration(minutes: 1), (_) => _ping());
   }
+
+  /// يقرأ الحساب وصلاحياته من الخادم قبل عرض أي صفحة.
+  Future<void> _restore() async {
+    final api = AppScope.of(context).api;
+    if (!await api.restoreSession()) {
+      if (mounted) setState(() => _booting = false);
+      return;
+    }
+    if (mounted) await _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    final api = AppScope.of(context).api;
+    setState(() {
+      _booting = true;
+      _bootError = null;
+    });
+    String? error;
+    try {
+      await api.refreshMe();
+    } on ApiException catch (e) {
+      // 401 يُنهي الجلسة عبر onUnauthorized فتظهر شاشة الدخول.
+      if (api.hasSession) error = e.message;
+    } catch (_) {
+      if (api.hasSession) error = 'استجابة غير متوقعة من الخادم';
+    }
+    if (!mounted) return;
+    setState(() {
+      _booting = false;
+      _bootError = error;
+      _tab = api.session.value == null
+          ? NavigationTab.login
+          : NavigationTab.dashboard;
+    });
+    if (api.session.value != null) _loadDayInfo();
+  }
+
+  /// نهاية الجلسة (خروج أو 401): تُغلق كل النوافذ وتُنسى الاختصارات.
+  Future<void> _endSession() async {
+    final cleared = AppScope.of(context).api.logout();
+    if (mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _dayInfo.value = null;
+      setState(() {
+        _tab = NavigationTab.login;
+        _bootError = null;
+        _clearShortcuts();
+      });
+    }
+    await cleared;
+  }
+
+  void _clearShortcuts() =>
+      _openAddStudent = _openLeave = _openSchedule = _openBanner = false;
 
   @override
   void dispose() {
@@ -94,38 +149,62 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _select(NavigationTab tab) {
+    final session = AppScope.of(context).api.session.value;
+    if (session == null || !tab.allowedFor(session)) return;
     setState(() => _tab = tab);
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
       Navigator.of(context).pop();
     }
   }
 
-  Future<void> _logout() async {
-    await AppScope.of(context).api.logout();
-    if (mounted) setState(() => _tab = NavigationTab.login);
+  /// اختصار يفتح صفحة ونافذة فيها، أو null إن نقصت صلاحية أي منهما.
+  VoidCallback? _shortcut(
+    NavigationTab tab,
+    String permission,
+    VoidCallback mark,
+  ) {
+    final session = AppScope.of(context).api.session.value;
+    if (session == null ||
+        !tab.allowedFor(session) ||
+        !session.can(permission)) {
+      return null;
+    }
+    return () => setState(() {
+      _tab = tab;
+      mark();
+    });
   }
 
-  Widget _buildScreen() {
+  Widget _buildScreen(Session session) {
+    final scope = AppScope.of(context);
     switch (_tab) {
       case NavigationTab.dashboard:
         return DashboardScreen(
           onNavigate: _select,
-          onOpenSchedule: () => setState(() {
-            _tab = NavigationTab.schedule;
-            _openSchedule = true;
-          }),
-          onOpenBanner: () => setState(() {
-            _tab = NavigationTab.banners;
-            _openBanner = true;
-          }),
-          onOpenQuickLeave: () => setState(() {
-            _tab = NavigationTab.attendance;
-            _openLeave = true;
-          }),
-          onOpenAddStudent: () => setState(() {
-            _tab = NavigationTab.students;
-            _openAddStudent = true;
-          }),
+          onOpenSchedule: _shortcut(
+            NavigationTab.schedule,
+            P.scheduleEdit,
+            () => _openSchedule = true,
+          ),
+          onOpenBanner: _shortcut(
+            NavigationTab.banners,
+            P.bannersManage,
+            () => _openBanner = true,
+          ),
+          onOpenQuickLeave: scope.can(P.studentsView)
+              ? _shortcut(
+                  NavigationTab.attendance,
+                  P.attendanceManual,
+                  () => _openLeave = true,
+                )
+              : null,
+          onOpenAddStudent: scope.can(P.studentsContacts)
+              ? _shortcut(
+                  NavigationTab.students,
+                  P.studentsCreate,
+                  () => _openAddStudent = true,
+                )
+              : null,
         );
       case NavigationTab.students:
         return StudentsScreen(
@@ -147,10 +226,10 @@ class _AppShellState extends State<AppShell> {
       case NavigationTab.broadcasts:
         return CommunicationsScreen(
           showBroadcasts: _tab == NavigationTab.broadcasts,
-          onSwitch: (broadcasts) => setState(
-            () => _tab = broadcasts
-                ? NavigationTab.broadcasts
-                : NavigationTab.banners,
+          canBanners: NavigationTab.banners.allowedFor(session),
+          canBroadcasts: NavigationTab.broadcasts.allowedFor(session),
+          onSwitch: (broadcasts) => _select(
+            broadcasts ? NavigationTab.broadcasts : NavigationTab.banners,
           ),
           openAddOnStart: _openBanner,
           onStartHandled: () => _openBanner = false,
@@ -162,17 +241,20 @@ class _AppShellState extends State<AppShell> {
         );
       case NavigationTab.tuition:
         return TuitionScreen(
-          onOpenAcademicYear: () =>
-              setState(() => _tab = NavigationTab.academicYear),
+          onOpenAcademicYear: NavigationTab.academicYear.allowedFor(session)
+              ? () => _select(NavigationTab.academicYear)
+              : null,
         );
       case NavigationTab.academicYear:
-        return AcademicYearScreen(
-          onBack: () => setState(() => _tab = NavigationTab.tuition),
-        );
+        return AcademicYearScreen(onBack: () => _select(NavigationTab.tuition));
       case NavigationTab.expenses:
         return const ExpensesScreen();
       case NavigationTab.teachers:
         return const TeachersScreen();
+      case NavigationTab.staffAccounts:
+        return const StaffAccountsScreen();
+      case NavigationTab.myAccount:
+        return const MyAccountScreen();
       case NavigationTab.login:
         return const SizedBox.shrink();
     }
@@ -186,7 +268,15 @@ class _AppShellState extends State<AppShell> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_tab == NavigationTab.login) {
+    if (_bootError != null) {
+      return _BootErrorView(
+        message: _bootError!,
+        onRetry: _loadAccount,
+        onLogout: _endSession,
+      );
+    }
+    final session = AppScope.of(context).api.session.value;
+    if (_tab == NavigationTab.login || session == null) {
       return LoginScreen(
         onLoginSuccess: () {
           setState(() => _tab = NavigationTab.dashboard);
@@ -195,12 +285,18 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
+    // الحاجز الأخير: صفحة لم تعد مسموحة (سُحبت الصلاحية) تعود إلى النظرة العامة.
+    if (!_tab.allowedFor(session)) {
+      _tab = NavigationTab.dashboard;
+      _clearShortcuts();
+    }
+
     final desktop = Breakpoints.isDesktop(context);
     final width = MediaQuery.sizeOf(context).width;
     final sidebar = Sidebar(
       currentTab: _tab,
       onSelectTab: _select,
-      username: AppScope.of(context).api.username,
+      session: session,
       serverOnline: _serverOnline,
     );
     final pad = width >= Breakpoints.md ? 32.0 : 16.0;
@@ -210,7 +306,7 @@ class _AppShellState extends State<AppShell> {
         : _tab;
 
     final content = ShellScope(
-      onLogout: _logout,
+      onLogout: _endSession,
       onOpenMenu: () => _scaffoldKey.currentState?.openDrawer(),
       showMenuButton: !desktop,
       dayInfo: _dayInfo,
@@ -233,7 +329,10 @@ class _AppShellState extends State<AppShell> {
               child: child,
             ),
           ),
-          child: KeyedSubtree(key: ValueKey(screenKey), child: _buildScreen()),
+          child: KeyedSubtree(
+            key: ValueKey(screenKey),
+            child: _buildScreen(session),
+          ),
         ),
       ),
     );
@@ -272,4 +371,37 @@ class _AppShellState extends State<AppShell> {
       body: SafeArea(child: content),
     );
   }
+}
+
+/// تعذرت قراءة الحساب عند التشغيل: إعادة محاولة أو خروج، ولا تُعرض أي صفحة.
+class _BootErrorView extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onLogout;
+  const _BootErrorView({
+    required this.message,
+    required this.onRetry,
+    required this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.background,
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ErrorView(message: message, onRetry: onRetry),
+            AppButton(
+              label: 'تسجيل الخروج',
+              style: AppButtonStyle.outline,
+              onPressed: onLogout,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

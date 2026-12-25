@@ -47,7 +47,7 @@ void main() {
   test(
     'labels cover documented actions; unknown actions and nullable fields survive',
     () {
-      expect(activityActionLabels.length, 24);
+      expect(activityActionLabels.length, 42);
       final deletion = ActivityLogItem.fromJson({
         ...item(3, action: 'parent.account_delete', detail: 'اسم الابن'),
         'actor': 'parent',
@@ -165,9 +165,7 @@ void main() {
       expect(find.text('unknown'), findsOneWidget);
       expect(find.text('2026-10-13 09:15:04'), findsNWidgets(2));
       final success = tester.widget<Pill>(find.widgetWithText(Pill, 'نجاح'));
-      final rejected = tester.widget<Pill>(
-        find.widgetWithText(Pill, 'مرفوض'),
-      );
+      final rejected = tester.widget<Pill>(find.widgetWithText(Pill, 'مرفوض'));
       expect(success.background, AppColors.okBg);
       expect(rejected.background, AppColors.warnBg);
       await tester.tap(find.text('تحميل المزيد من السجلات'));

@@ -17,15 +17,19 @@ const _xlsxMime =
 class ExcelExportService {
   ExcelExportService._();
 
-  static Future<bool> exportStudents(List<Student> students) {
+  /// [withPhone] false = الحساب لا يرى أرقام أولياء الأمور، فيُحذف العمود.
+  static Future<bool> exportStudents(
+    List<Student> students, {
+    bool withPhone = true,
+  }) {
     final bytes = buildWorkbook(
-      headers: const [
+      headers: [
         'كود الطالب',
         'اسم الطالب',
         'الصف',
         'الشعبة',
         'ولي الأمر',
-        'رقم الهاتف',
+        if (withPhone) 'رقم الهاتف',
       ],
       rows: [
         for (final s in students)
@@ -35,7 +39,8 @@ class ExcelExportService {
             s.grade ?? '',
             s.section ?? '',
             s.parentName.isEmpty ? '-' : s.parentName,
-            s.parentPhone.isEmpty ? '-' : IraqiPhone.display(s.parentPhone),
+            if (withPhone)
+              s.parentPhone.isEmpty ? '-' : IraqiPhone.display(s.parentPhone),
           ],
       ],
     );

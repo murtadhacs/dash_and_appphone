@@ -7,6 +7,7 @@ import '../api/admin_api.dart';
 import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
+import '../core/permissions.dart';
 import '../models/school_banner.dart';
 import '../widgets/banners/banner_form_dialog.dart';
 import '../widgets/banners/banner_image.dart';
@@ -194,18 +195,21 @@ class _BannersScreenState extends State<BannersScreen> {
   @override
   Widget build(BuildContext context) {
     final banners = _banners;
+    final canManage = AppScope.of(context).can(P.bannersManage);
     final active = banners?.where((b) => b.isActive).length ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'التواصل والإعلانات',
-          cta: AppButton(
-            label: 'إضافة بانر',
-            icon: LucideIcons.plus,
-            style: AppButtonStyle.amber,
-            onPressed: _loading ? null : () => _edit(),
-          ),
+          cta: !canManage
+              ? null
+              : AppButton(
+                  label: 'إضافة بانر',
+                  icon: LucideIcons.plus,
+                  style: AppButtonStyle.amber,
+                  onPressed: _loading ? null : () => _edit(),
+                ),
         ),
         if (widget.tabs != null) ...[
           const SizedBox(height: 24),
@@ -234,8 +238,10 @@ class _BannersScreenState extends State<BannersScreen> {
         if (_error != null) ErrorView(message: _error!, onRetry: _load),
         if (banners == null && _error == null) const LoadingView(),
         if (banners != null && banners.isEmpty)
-          const EmptyView(
-            message: 'لا توجد إعلانات بعد. أضف أول بانر لتطبيق ولي الأمر.',
+          EmptyView(
+            message: canManage
+                ? 'لا توجد إعلانات بعد. أضف أول بانر لتطبيق ولي الأمر.'
+                : 'لا توجد إعلانات بعد.',
             icon: LucideIcons.image,
           ),
         if (banners != null && banners.isNotEmpty)
@@ -250,6 +256,7 @@ class _BannersScreenState extends State<BannersScreen> {
 
   Widget _card(SchoolBanner banner) {
     final busy = _busy.contains(banner.id) || _loading;
+    final canManage = AppScope.of(context).can(P.bannersManage);
     final size = banner.sizeBytes == null
         ? null
         : banner.sizeBytes! >= 1024 * 1024
@@ -309,24 +316,28 @@ class _BannersScreenState extends State<BannersScreen> {
                       tooltip: 'معاينة',
                       onPressed: busy ? null : () => _preview(banner),
                     ),
-                    const SizedBox(width: 8),
-                    IconActionButton(
-                      icon: LucideIcons.pencil,
-                      tooltip: 'تعديل',
-                      onPressed: busy ? null : () => _edit(banner),
-                    ),
+                    if (canManage) ...[
+                      const SizedBox(width: 8),
+                      IconActionButton(
+                        icon: LucideIcons.pencil,
+                        tooltip: 'تعديل',
+                        onPressed: busy ? null : () => _edit(banner),
+                      ),
+                    ],
                     const SizedBox(width: 8),
                     IconActionButton(
                       icon: LucideIcons.download,
                       tooltip: 'تحميل',
                       onPressed: busy ? null : () => _download(banner),
                     ),
-                    const SizedBox(width: 8),
-                    IconActionButton.danger(
-                      icon: LucideIcons.trash2,
-                      tooltip: 'حذف',
-                      onPressed: busy ? null : () => _delete(banner),
-                    ),
+                    if (canManage) ...[
+                      const SizedBox(width: 8),
+                      IconActionButton.danger(
+                        icon: LucideIcons.trash2,
+                        tooltip: 'حذف',
+                        onPressed: busy ? null : () => _delete(banner),
+                      ),
+                    ],
                   ],
                 ),
                 if (_busy.contains(banner.id)) ...[

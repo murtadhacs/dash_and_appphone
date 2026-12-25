@@ -167,6 +167,7 @@ class AttendanceTools extends StatelessWidget {
   final VoidCallback onExport;
   final bool exporting;
   final VoidCallback? onManualAttendance;
+  final bool showManual;
 
   const AttendanceTools({
     super.key,
@@ -179,6 +180,7 @@ class AttendanceTools extends StatelessWidget {
     required this.onExport,
     required this.exporting,
     this.onManualAttendance,
+    this.showManual = true,
   });
 
   @override
@@ -205,13 +207,14 @@ class AttendanceTools extends StatelessWidget {
           style: AppButtonStyle.outline,
           onPressed: exporting ? null : onExport,
         ),
-        AppButton(
-          label: 'تسجيل حضور يدوي',
-          icon: LucideIcons.lock,
-          style: AppButtonStyle.outline,
-          tooltip: 'التسجيل اليدوي غير مربوط بالخادم حالياً',
-          onPressed: onManualAttendance,
-        ),
+        if (showManual)
+          AppButton(
+            label: 'تسجيل حضور يدوي',
+            icon: LucideIcons.lock,
+            style: AppButtonStyle.outline,
+            tooltip: 'التسجيل اليدوي غير مربوط بالخادم حالياً',
+            onPressed: onManualAttendance,
+          ),
       ],
     );
     return LayoutBuilder(

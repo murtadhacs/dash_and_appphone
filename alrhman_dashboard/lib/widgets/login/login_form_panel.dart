@@ -5,12 +5,24 @@ import '../../api/api_exception.dart';
 import '../../api/app_services.dart';
 import '../../core/app_colors.dart';
 import '../../core/assets.dart';
-import '../common/app_button.dart';
+import '../../core/staff_credentials.dart';
+import '../common/app_dialog.dart';
+import '../common/app_text_field.dart';
+import 'login_parts.dart';
 
 /// حقول الدخول المدمجة في خلفية الصفحة مع الحفاظ على المصادقة.
 class LoginFormPanel extends StatefulWidget {
   final VoidCallback onLoginSuccess;
-  const LoginFormPanel({super.key, required this.onLoginSuccess});
+  final VoidCallback onActivate;
+
+  /// اسم المستخدم بعد تفعيل ناجح، مع رسالة النجاح.
+  final String? activatedUsername;
+  const LoginFormPanel({
+    super.key,
+    required this.onLoginSuccess,
+    required this.onActivate,
+    this.activatedUsername,
+  });
 
   @override
   State<LoginFormPanel> createState() => _LoginFormPanelState();
@@ -18,10 +30,9 @@ class LoginFormPanel extends StatefulWidget {
 
 class _LoginFormPanelState extends State<LoginFormPanel> {
   final _formKey = GlobalKey<FormState>();
-  final _username = TextEditingController();
+  late final _username = TextEditingController(text: widget.activatedUsername);
   final _password = TextEditingController();
 
-  bool _showPassword = false;
   bool _loading = false;
   String? _error;
 
@@ -40,7 +51,7 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
       _loading = true;
     });
     try {
-      await api.login(_username.text.trim(), _password.text);
+      await api.login(cleanUsername(_username.text), _password.text);
       if (!mounted) return;
       widget.onLoginSuccess();
     } on ApiException catch (e) {
@@ -87,180 +98,72 @@ class _LoginFormPanelState extends State<LoginFormPanel> {
           style: TextStyle(fontSize: 14, color: AppColors.textMuted),
         ),
         const SizedBox(height: 24),
-        if (_error != null) _errorBanner(),
+        if (_error != null)
+          LoginErrorBanner(
+            _error!,
+            onClose: () => setState(() => _error = null),
+          )
+        else if (widget.activatedUsername != null) ...[
+          const DialogNote(
+            'تم تفعيل الحساب. سجّل الدخول بكلمة المرور الجديدة.',
+            tone: NoteTone.ok,
+          ),
+          const SizedBox(height: 16),
+        ],
         AutofillGroup(
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _label('اسم المستخدم'),
+                const FieldLabel('اسم المستخدم'),
                 const SizedBox(height: 6),
-                _field(
+                LoginField(
                   controller: _username,
                   hint: 'أدخل اسم المستخدم',
                   icon: LucideIcons.user,
+                  enabled: !_loading,
                   autofillHints: const [AutofillHints.username],
                 ),
-                const SizedBox(height: 20),
-                _label('كلمة المرور'),
                 const SizedBox(height: 6),
-                _field(
+                const UsernameCaseHint(),
+                const SizedBox(height: 20),
+                const FieldLabel('كلمة المرور'),
+                const SizedBox(height: 6),
+                LoginField(
                   controller: _password,
                   hint: 'أدخل كلمة المرور',
                   icon: LucideIcons.lock,
                   password: true,
+                  enabled: !_loading,
+                  onSubmitted: _submit,
                   autofillHints: const [AutofillHints.password],
                 ),
                 const SizedBox(height: 24),
-                _submitButton(),
+                LoginSubmitButton(
+                  label: 'دخول إلى اللوحة',
+                  icon: LucideIcons.logIn,
+                  loading: _loading,
+                  onPressed: _submit,
+                ),
               ],
             ),
           ),
         ),
         const SizedBox(height: 18),
+        Center(
+          child: TextButton(
+            onPressed: _loading ? null : widget.onActivate,
+            child: const Text('تفعيل الحساب'),
+          ),
+        ),
+        const SizedBox(height: 6),
         const Text(
-          'في حال نسيان كلمة المرور تواصل مع الدعم الفني',
+          'نسيت كلمة المرور؟ اطلب رمز تفعيل من مدير النظام',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
       ],
     );
   }
-
-  Widget _label(String text) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-      color: AppColors.textSub,
-    ),
-  );
-
-  Widget _field({
-    required TextEditingController controller,
-    required String hint,
-    required IconData icon,
-    required Iterable<String> autofillHints,
-    bool password = false,
-  }) {
-    OutlineInputBorder border(Color color, [double width = 1]) =>
-        OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          borderSide: BorderSide(color: color, width: width),
-        );
-    return TextFormField(
-      controller: controller,
-      enabled: !_loading,
-      textDirection: TextDirection.ltr,
-      obscureText: password && !_showPassword,
-      autocorrect: false,
-      enableSuggestions: false,
-      autofillHints: autofillHints,
-      textInputAction: password ? TextInputAction.done : TextInputAction.next,
-      onFieldSubmitted: password ? (_) => _submit() : null,
-      validator: (value) =>
-          value == null || value.trim().isEmpty ? 'هذا الحقل مطلوب' : null,
-      style: const TextStyle(fontSize: 14, color: AppColors.text),
-      cursorColor: AppColors.brand,
-      decoration: InputDecoration(
-        hintText: hint,
-        hintTextDirection: TextDirection.rtl,
-        hintStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
-        ),
-        prefixIcon: Icon(icon, size: 20, color: AppColors.textMuted),
-        suffixIcon: password
-            ? IconButton(
-                tooltip: _showPassword
-                    ? 'إخفاء كلمة المرور'
-                    : 'إظهار كلمة المرور',
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-                icon: Icon(
-                  _showPassword ? LucideIcons.eyeOff : LucideIcons.eye,
-                  size: 19,
-                  color: AppColors.textMuted,
-                ),
-              )
-            : null,
-        enabledBorder: border(AppColors.border),
-        disabledBorder: border(AppColors.border),
-        focusedBorder: border(AppColors.brand, 1.5),
-        errorBorder: border(AppColors.red),
-        focusedErrorBorder: border(AppColors.red, 1.5),
-        errorStyle: const TextStyle(color: AppColors.redDark),
-      ),
-    );
-  }
-
-  Widget _errorBanner() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.redSoft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.redBorder),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            LucideIcons.circleAlert,
-            size: 16,
-            color: AppColors.redDark,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _error!,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppColors.redDark,
-              ),
-            ),
-          ),
-          InkWell(
-            onTap: () => setState(() => _error = null),
-            child: const Icon(
-              LucideIcons.x,
-              size: 16,
-              color: AppColors.redDark,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _submitButton() => _loading
-      ? Container(
-          height: 50,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.amber.withValues(alpha: .6),
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
-          child: const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppColors.text,
-            ),
-          ),
-        )
-      : AppButton(
-          label: 'دخول إلى اللوحة',
-          icon: LucideIcons.logIn,
-          style: AppButtonStyle.amber,
-          height: 50,
-          expand: true,
-          onPressed: _submit,
-        );
 }

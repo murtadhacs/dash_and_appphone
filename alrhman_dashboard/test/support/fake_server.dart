@@ -1,14 +1,27 @@
 import 'dart:convert';
 
+import 'package:alrhman_dashboard/core/baghdad_time.dart';
+import 'package:alrhman_dashboard/core/permissions.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'accounts_fake.dart';
+import 'staff_fake.dart';
 
 const fakeToken = 'fake-admin-token';
 
 /// خادم وهمي في الذاكرة يطبّق جزء الإدارة من عقد Future Kids API.
 class FakeServer {
+  /// [roles] أدوار الحساب الأول (`admin`)؛ المدير افتراضياً.
+  FakeServer({List<String> roles = const ['manager']})
+    : staff = StaffFake(fakeToken, roles);
+
+  /// حسابات الموظفين والجلسات والصلاحيات.
+  final StaffFake staff;
+
+  /// ردّ بديل لطلب محدد (لمحاكاة الأعطال)؛ null = الرد المعتاد.
+  Future<http.Response?> Function(http.Request req)? intercept;
+
   final List<Map<String, dynamic>> students = [
     {
       'id': 1,
@@ -76,14 +89,12 @@ class FakeServer {
   int _nextId = 10;
 
   String _today() {
-    final d = DateTime.now().toUtc().add(const Duration(hours: 3));
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${d.year}-${two(d.month)}-${two(d.day)}';
+    return BaghdadTime.apiDate(BaghdadTime.today());
   }
 
   late final MockClient client = MockClient((req) async {
     requests.add(req);
-    return _handle(req);
+    return await intercept?.call(req) ?? await _handle(req);
   });
 
   http.Response _json(Object body, [int status = 200]) => http.Response(
@@ -132,19 +143,17 @@ class FakeServer {
     Map<String, dynamic> body() =>
         req.body.isEmpty ? {} : jsonDecode(req.body) as Map<String, dynamic>;
 
-    if (path == '/api/admin/login' && m == 'POST') {
-      final b = body();
-      return b['username'] == 'admin' && b['password'] == 'admin'
-          ? _json({
-              'status': 'success',
-              'data': {'token': fakeToken},
-            })
-          : _err(401, 'بيانات الدخول غير صحيحة');
-    }
+    if (path == '/health') return _json({'status': 'ok'});
+    final public = staff.handlePublic(m, path, body, fakeToken);
+    if (public != null) return public;
 
-    if (req.headers['Authorization'] != 'Bearer $fakeToken') {
-      return _err(401, 'Unauthorized');
-    }
+    final me = staff.accountOf(req);
+    if (me == null) return _err(401, 'Unauthorized');
+    final has = staff.permissionsOf(me);
+    final denied = staff.deny(m, path, body, has);
+    if (denied != null) return denied;
+    final staffResponse = staff.handle(m, path, body, me);
+    if (staffResponse != null) return staffResponse;
 
     final accountsResponse = accounts.handle(m, path, q, body);
     if (accountsResponse != null) return accountsResponse;
@@ -170,7 +179,66 @@ class FakeServer {
           },
         });
       case ('GET', '/api/admin/students'):
-        return _json({'status': 'success', 'data': students.reversed.toList()});
+        return _json({
+          'status': 'success',
+          'data': [
+            for (final s in students.reversed)
+              {
+                for (final e in s.entries)
+                  if (e.key != 'parent_phone' ||
+                      has.contains(P.studentsContacts))
+                    e.key: e.value,
+              },
+          ],
+        });
+      case ('GET', '/api/admin/banners'):
+        return _json({
+          'status': 'success',
+          'data': [
+            {
+              'id': 1,
+              'title': 'إعلان تجريبي',
+              'image_url': '',
+              'is_active': true,
+            },
+          ],
+        });
+      case ('GET', '/api/admin/banners/image'):
+        return http.Response.bytes(_pixel, 200);
+      case ('GET', '/api/admin/broadcasts'):
+        return _json({
+          'status': 'success',
+          'data': [
+            {
+              'id': 1,
+              'title': 'إشعار تجريبي',
+              'body': 'نص الإشعار',
+              'audience': {'type': 'all'},
+              'recipient_count': 4,
+              'read_count': 2,
+              'created_at': '2026-12-20T09:00:00+03:00',
+            },
+          ],
+          'has_more': false,
+          'next_before': null,
+        });
+      case ('GET', '/api/admin/activity-log'):
+        return _json({'status': 'success', 'data': [], 'has_more': false});
+      case ('GET', '/api/admin/schedule/classes'):
+        return _json({
+          'status': 'success',
+          'data': [
+            {
+              'grade': 'روضة 1',
+              'section': 'شعبة أ',
+              'student_count': 1,
+              'period_count': 0,
+              'day_count': 0,
+            },
+          ],
+        });
+      case ('GET', '/api/admin/schedule'):
+        return _json({'status': 'success', 'data': []});
       case ('POST', '/api/admin/students'):
         final b = body();
         final known = students.map((s) => s['parent_phone']).toSet();
@@ -256,3 +324,8 @@ class FakeServer {
     return _err(404, 'Not found');
   }
 }
+
+/// صورة PNG شفافة بكسل واحد.
+final _pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);

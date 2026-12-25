@@ -1,0 +1,41 @@
+/// أسماء الصلاحيات كما يرجعها الخادم (`permissions` في الدخول و`/api/admin/me`).
+/// القرار دائماً بالصلاحية لا باسم الدور؛ الأدوار قابلة للتعديل في الخادم.
+abstract final class P {
+  static const studentsView = 'students.view_basic';
+  static const studentsContacts = 'students.view_contacts';
+  static const studentsCreate = 'students.create';
+  static const studentsEdit = 'students.edit';
+  static const studentsArchive = 'students.archive';
+  static const parentsEdit = 'parents.edit';
+  static const parentsResetPin = 'parents.reset_pin';
+  static const attendanceView = 'attendance.view';
+  static const attendanceManual = 'attendance.manual';
+  static const holidaysView = 'holidays.view';
+  static const holidaysManage = 'holidays.manage';
+  static const scheduleView = 'schedule.view';
+  static const scheduleEdit = 'schedule.edit';
+  static const bannersView = 'banners.view';
+  static const bannersManage = 'banners.manage';
+  static const broadcastsViewLog = 'broadcasts.view_log';
+  static const broadcastsSend = 'broadcasts.send';
+  static const teachersView = 'teachers.view';
+  static const teachersEdit = 'teachers.edit';
+  static const teachersAttendance = 'teachers.attendance_view';
+  static const devicesView = 'devices.view';
+  static const devicesManage = 'devices.manage';
+  static const tuitionView = 'tuition.view';
+  static const tuitionPay = 'tuition.record_payment';
+  static const tuitionVoid = 'tuition.void_payment';
+  static const tuitionFees = 'tuition.edit_fees';
+  static const tuitionDiscount = 'tuition.edit_discount';
+  static const tuitionYear = 'tuition.change_year';
+  static const expensesView = 'expenses.view';
+  static const expensesEdit = 'expenses.edit';
+  static const salariesView = 'salaries.view';
+  static const salariesEdit = 'salaries.edit';
+  static const reportsView = 'reports.view';
+  static const settingsView = 'settings.view';
+  static const settingsEdit = 'settings.edit';
+  static const accountsManage = 'accounts.manage';
+  static const activityLogView = 'activity_log.view';
+}

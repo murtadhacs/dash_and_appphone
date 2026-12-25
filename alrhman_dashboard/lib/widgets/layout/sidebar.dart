@@ -8,6 +8,7 @@ import '../../core/app_colors.dart';
 import '../../core/assets.dart';
 import '../../core/responsive.dart';
 import '../../models/navigation_tab.dart';
+import '../../models/session.dart';
 import '../common/app_toast.dart';
 import 'app_header.dart' show supportPhone;
 
@@ -36,7 +37,21 @@ const _navItems = [
     LucideIcons.slidersHorizontal,
   ),
   _NavItem(NavigationTab.activityLog, 'سجل النشاط', LucideIcons.fileText),
+  _NavItem(NavigationTab.staffAccounts, 'حسابات الموظفين', LucideIcons.userCog),
 ];
+
+/// العناصر الفرعية لمجموعتي «الحسابات» و«التواصل والإعلانات».
+const _children = {
+  NavigationTab.tuition: [
+    (NavigationTab.tuition, 'الأقساط', Color(0xFF8FA7FE)),
+    (NavigationTab.expenses, 'المصروفات', AppColors.green),
+    (NavigationTab.teachers, 'المعلمون', Color(0xFF7DD3FC)),
+  ],
+  NavigationTab.banners: [
+    (NavigationTab.banners, 'البنرات', Color(0xFF8FA7FE)),
+    (NavigationTab.broadcasts, 'الإشعارات الجماعية', AppColors.green),
+  ],
+};
 
 /// الشريط الجانبي الكحلي كما في Figma: الهوية، بطاقة المدير، القائمة مع
 /// عنصرين فرعيين للتواصل، بطاقة الدعم الفني وحالة الخادم.
@@ -44,7 +59,7 @@ const _navItems = [
 class Sidebar extends StatelessWidget {
   final NavigationTab currentTab;
   final ValueChanged<NavigationTab> onSelectTab;
-  final String? username;
+  final Session session;
 
   /// null = لم تُفحص بعد، true = الخادم يستجيب.
   final bool? serverOnline;
@@ -53,7 +68,7 @@ class Sidebar extends StatelessWidget {
     super.key,
     required this.currentTab,
     required this.onSelectTab,
-    this.username,
+    required this.session,
     this.serverOnline,
   });
 
@@ -61,8 +76,23 @@ class Sidebar extends StatelessWidget {
       currentTab == NavigationTab.banners ||
       currentTab == NavigationTab.broadcasts;
 
+  /// الأبناء المسموحون لمجموعة، أو null لعنصر بلا أبناء.
+  List<(NavigationTab, String, Color)>? _allowedChildren(NavigationTab tab) =>
+      _children[tab]?.where((c) => c.$1.allowedFor(session)).toList();
+
+  /// ما يفتحه العنصر: نفسه، أو أول ابن مسموح للمجموعة. null = يُخفى.
+  NavigationTab? _target(NavigationTab tab) {
+    final children = _allowedChildren(tab);
+    if (children != null) return children.firstOrNull?.$1;
+    return tab.allowedFor(session) ? tab : null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final items = [
+      for (final item in _navItems)
+        if (_target(item.tab) case final target?) (item, target),
+    ];
     return Container(
       width: Breakpoints.sidebarWidth,
       color: AppColors.primary,
@@ -80,9 +110,12 @@ class Sidebar extends StatelessWidget {
                 children: [
                   const _Brand(),
                   const SizedBox(height: 26),
-                  _Profile(username: username),
+                  _Profile(
+                    session: session,
+                    onTap: () => onSelectTab(NavigationTab.myAccount),
+                  ),
                   const SizedBox(height: 26),
-                  for (final item in _navItems) ...[
+                  for (final (item, target) in items) ...[
                     _NavTile(
                       label: item.label,
                       icon: item.icon,
@@ -91,9 +124,9 @@ class Sidebar extends StatelessWidget {
                           : item.tab == NavigationTab.tuition
                           ? currentTab.isAccounts
                           : item.tab == currentTab,
-                      onTap: () => onSelectTab(item.tab),
+                      onTap: () => onSelectTab(target),
                     ),
-                    if (item.tab == NavigationTab.tuition)
+                    if (_allowedChildren(item.tab) case final children?)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
                           start: 24,
@@ -102,51 +135,17 @@ class Sidebar extends StatelessWidget {
                         ),
                         child: Column(
                           children: [
-                            _SubTile(
-                              label: 'الأقساط',
-                              dot: const Color(0xFF8FA7FE),
-                              current:
-                                  currentTab == NavigationTab.tuition ||
-                                  currentTab == NavigationTab.academicYear,
-                              onTap: () => onSelectTab(NavigationTab.tuition),
-                            ),
-                            _SubTile(
-                              label: 'المصروفات',
-                              dot: AppColors.green,
-                              current: currentTab == NavigationTab.expenses,
-                              onTap: () => onSelectTab(NavigationTab.expenses),
-                            ),
-                            _SubTile(
-                              label: 'المعلمون',
-                              dot: const Color(0xFF7DD3FC),
-                              current: currentTab == NavigationTab.teachers,
-                              onTap: () => onSelectTab(NavigationTab.teachers),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (item.tab == NavigationTab.banners)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: 24,
-                          top: 2,
-                          bottom: 6,
-                        ),
-                        child: Column(
-                          children: [
-                            _SubTile(
-                              label: 'البنرات',
-                              dot: const Color(0xFF8FA7FE),
-                              current: currentTab == NavigationTab.banners,
-                              onTap: () => onSelectTab(NavigationTab.banners),
-                            ),
-                            _SubTile(
-                              label: 'الإشعارات الجماعية',
-                              dot: AppColors.green,
-                              current: currentTab == NavigationTab.broadcasts,
-                              onTap: () =>
-                                  onSelectTab(NavigationTab.broadcasts),
-                            ),
+                            for (final (tab, label, dot) in children)
+                              _SubTile(
+                                label: label,
+                                dot: dot,
+                                current:
+                                    currentTab == tab ||
+                                    (tab == NavigationTab.tuition &&
+                                        currentTab ==
+                                            NavigationTab.academicYear),
+                                onTap: () => onSelectTab(tab),
+                              ),
                           ],
                         ),
                       ),
@@ -210,48 +209,59 @@ class _Brand extends StatelessWidget {
 }
 
 class _Profile extends StatelessWidget {
-  final String? username;
-  const _Profile({required this.username});
+  final Session session;
+  final VoidCallback onTap;
+  const _Profile({required this.session, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final name = (username == null || username!.isEmpty) ? 'المدير' : username!;
-    return Column(
-      children: [
-        Container(
-          width: 84,
-          height: 84,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.amber,
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0x2EFFFFFF), width: 4),
-          ),
-          child: Text(
-            name.characters.first,
-            style: const TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.bold,
-              color: AppColors.navyDeep,
+    final name = session.name.isEmpty ? 'المدير' : session.name;
+    return Tooltip(
+      message: 'حسابي',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        onTap: onTap,
+        child: Column(
+          children: [
+            Container(
+              width: 84,
+              height: 84,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.amber,
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0x2EFFFFFF), width: 4),
+              ),
+              child: Text(
+                name.characters.first,
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.navyDeep,
+                ),
+              ),
             ),
-          ),
+            const SizedBox(height: 8),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            Text(
+              rolesLabel(session.roles),
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: Color(0xB3FFFFFF)),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-        ),
-        const Text(
-          'مدير النظام',
-          style: TextStyle(fontSize: 12, color: Color(0xB3FFFFFF)),
-        ),
-      ],
+      ),
     );
   }
 }

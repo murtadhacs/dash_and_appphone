@@ -5,6 +5,7 @@ import '../api/admin_api.dart';
 import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
+import '../core/permissions.dart';
 import '../models/device.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
@@ -131,6 +132,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   @override
   Widget build(BuildContext context) {
     final devices = _devices;
+    final canManage = AppScope.of(context).can(P.devicesManage);
     final active = devices?.where((d) => d.isActive).length ?? 0;
     final disabled = (devices?.length ?? 0) - active;
     final unsynced = devices?.where((d) => d.lastSync == null).length ?? 0;
@@ -150,12 +152,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
               onPressed: _refreshing ? null : _load,
             ),
           ],
-          cta: AppButton(
-            label: 'إضافة جهاز',
-            icon: LucideIcons.plus,
-            style: AppButtonStyle.amber,
-            onPressed: _add,
-          ),
+          cta: !canManage
+              ? null
+              : AppButton(
+                  label: 'إضافة جهاز',
+                  icon: LucideIcons.plus,
+                  style: AppButtonStyle.amber,
+                  onPressed: _add,
+                ),
         ),
         const SizedBox(height: 24),
         if (devices == null)
@@ -184,9 +188,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
           ),
           const SizedBox(height: 24),
           if (devices.isEmpty)
-            const EmptyView(
-              message:
-                  'لا توجد أجهزة مسجّلة. اضغط "إضافة جهاز" لتسجيل أول جهاز بصمة.',
+            EmptyView(
+              message: canManage
+                  ? 'لا توجد أجهزة مسجّلة. اضغط "إضافة جهاز" لتسجيل أول جهاز بصمة.'
+                  : 'لا توجد أجهزة مسجّلة.',
               icon: LucideIcons.cpu,
             )
           else
@@ -198,6 +203,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   DeviceCard(
                     device: d,
                     busy: _busy.contains(d.serialNumber),
+                    canManage: canManage,
                     onEditLocation: () => _editLocation(d),
                     onToggle: () => _toggle(d),
                   ),

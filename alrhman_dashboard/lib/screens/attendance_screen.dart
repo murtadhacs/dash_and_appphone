@@ -9,6 +9,7 @@ import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
 import '../core/baghdad_time.dart';
+import '../core/permissions.dart';
 import '../core/attendance_policy.dart';
 import '../models/attendance_entry.dart';
 import '../models/student.dart';
@@ -66,6 +67,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   int _requestSeq = 0;
 
   AdminApi get _api => AppScope.of(context).api;
+  bool _can(String permission) => AppScope.of(context).can(permission);
+
+  /// منح الإجازة يختار الطالب من قائمة الطلاب.
+  bool get _canGrant => _can(P.attendanceManual) && _can(P.studentsView);
 
   bool get _isToday => _date == BaghdadTime.today();
   AttendancePolicy get _policy => AttendancePolicy(_date);
@@ -75,7 +80,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     super.didChangeDependencies();
     if (_firstLoadDone) return;
     _firstLoadDone = true;
-    _loadStudents();
+    if (_can(P.studentsView)) _loadStudents();
     _load();
     _timer = Timer.periodic(attendancePollInterval, (_) {
       // التحديث التلقائي ليوم اليوم فقط، وبصمت (بدون مؤشر تحميل).
@@ -278,12 +283,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               BadgeTone.ok,
             )
           : Pill.tone('يوم سابق · لا يتحدث تلقائياً', BadgeTone.gray),
-      cta: AppButton(
-        label: 'منح إجازة',
-        icon: LucideIcons.calendarX,
-        style: AppButtonStyle.amber,
-        onPressed: _openLeave,
-      ),
+      cta: !_canGrant
+          ? null
+          : AppButton(
+              label: 'منح إجازة',
+              icon: LucideIcons.calendarX,
+              style: AppButtonStyle.amber,
+              onPressed: _openLeave,
+            ),
     );
     final dateBar = AttendanceDateBar(
       dateLabel: _labelFmt.format(_date),
@@ -293,7 +300,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       onToday: () => _goTo(BaghdadTime.today()),
       onPickDate: _pickDate,
       awaitingArrival: _policy.awaitingArrival,
-      holidayActions: HolidayControls(api: _api, onChanged: () => _load()),
+      holidayActions: _can(P.holidaysView)
+          ? HolidayControls(
+              api: _api,
+              onChanged: () => _load(),
+              canManage: _can(P.holidaysManage),
+              canNotify: _can(P.broadcastsSend),
+            )
+          : const SizedBox.shrink(),
     );
 
     if (day == null) {
@@ -346,6 +360,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           hideAbsence: _policy.hideAbsence,
           onExport: _exportExcel,
           exporting: _exporting,
+          showManual: _can(P.attendanceManual),
         ),
         const SizedBox(height: 20),
         if (_error != null) ...[
@@ -394,8 +409,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               : AttendanceTable(
                   entries: _filtered,
                   students: _studentsById,
-                  onRegisterExcuse: (e) => _openLeave(e.studentId),
-                  onCancelLeave: _cancelLeave,
+                  onRegisterExcuse: _canGrant
+                      ? (e) => _openLeave(e.studentId)
+                      : null,
+                  onCancelLeave: _can(P.attendanceManual) ? _cancelLeave : null,
                   weekend: _policy.weekend,
                   awaitingArrival: _policy.awaitingArrival,
                 ),

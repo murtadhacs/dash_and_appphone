@@ -9,6 +9,7 @@ import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
 import '../core/money.dart';
+import '../core/permissions.dart';
 import '../models/tuition.dart';
 import '../widgets/accounts/accounts_widgets.dart';
 import '../widgets/common/app_button.dart';
@@ -32,7 +33,8 @@ enum _TuitionView { students, grades }
 /// الأقساط: قائمة الطلاب بملخصها وفلاترها، وأقساط الصفوف، وتفاصيل قسط طالب.
 /// السنة الدراسية الحالية تأتي من الخادم ولا تُحرَّر هنا؛ لتغييرها شاشة منفصلة.
 class TuitionScreen extends StatefulWidget {
-  final VoidCallback onOpenAcademicYear;
+  /// null = لا يملك الحساب صلاحية تغيير السنة، فيُخفى الزر.
+  final VoidCallback? onOpenAcademicYear;
   const TuitionScreen({super.key, required this.onOpenAcademicYear});
 
   @override
@@ -65,6 +67,7 @@ class _TuitionScreenState extends State<TuitionScreen> {
   bool _started = false;
 
   AdminApi get _api => AppScope.of(context).api;
+  bool _can(String permission) => AppScope.of(context).can(permission);
 
   @override
   void didChangeDependencies() {
@@ -254,12 +257,13 @@ class _TuitionScreenState extends State<TuitionScreen> {
               ? null
               : Pill.tone(year, BadgeTone.tint, ltr: true),
           actions: [
-            AppButton(
-              label: 'تغيير السنة الدراسية',
-              icon: LucideIcons.calendarRange,
-              style: AppButtonStyle.outline,
-              onPressed: widget.onOpenAcademicYear,
-            ),
+            if (widget.onOpenAcademicYear != null)
+              AppButton(
+                label: 'تغيير السنة الدراسية',
+                icon: LucideIcons.calendarRange,
+                style: AppButtonStyle.outline,
+                onPressed: widget.onOpenAcademicYear,
+              ),
           ],
         ),
         const SizedBox(height: 20),
@@ -470,11 +474,12 @@ class _TuitionScreenState extends State<TuitionScreen> {
       child: sorted.isEmpty
           ? const EmptyView(message: 'لا توجد صفوف بعد')
           : UiTable(
-              columns: const [
-                UiCol('الصف', flex: 5, minWidth: 220),
-                UiCol('القسط السنوي', flex: 4, minWidth: 180),
-                UiCol('آخر تحديث', flex: 3, minWidth: 150),
-                UiCol('الإجراءات', flex: 1, minWidth: 90),
+              columns: [
+                const UiCol('الصف', flex: 5, minWidth: 220),
+                const UiCol('القسط السنوي', flex: 4, minWidth: 180),
+                const UiCol('آخر تحديث', flex: 3, minWidth: 150),
+                if (_can(P.tuitionFees))
+                  const UiCol('الإجراءات', flex: 1, minWidth: 90),
               ],
               rows: [
                 for (final f in sorted)
@@ -501,11 +506,12 @@ class _TuitionScreenState extends State<TuitionScreen> {
                                 f.updatedAt!.length.clamp(0, 10),
                               ),
                             ),
-                      IconActionButton(
-                        icon: LucideIcons.pencil,
-                        tooltip: 'تعديل القسط',
-                        onPressed: () => _editFee(f),
-                      ),
+                      if (_can(P.tuitionFees))
+                        IconActionButton(
+                          icon: LucideIcons.pencil,
+                          tooltip: 'تعديل القسط',
+                          onPressed: () => _editFee(f),
+                        ),
                     ],
                   ),
               ],
@@ -599,21 +605,23 @@ class _TuitionScreenState extends State<TuitionScreen> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              AppButton(
-                label: 'تسجيل دفعة',
-                icon: LucideIcons.wallet,
-                style: AppButtonStyle.amber,
-                // دون قسط محدد لا تُقبل دفعة (409)، فنوجّه المدير لتحديد القسط.
-                onPressed: d.row.feeSet ? _pay : null,
-                tooltip: d.row.feeSet ? null : 'حدد قسط الصف أولاً',
-              ),
-              AppButton(
-                label: 'تحديد الخصم',
-                icon: LucideIcons.tag,
-                style: AppButtonStyle.outline,
-                onPressed: d.row.feeSet ? _discount : null,
-                tooltip: d.row.feeSet ? null : 'حدد قسط الصف أولاً',
-              ),
+              if (_can(P.tuitionPay))
+                AppButton(
+                  label: 'تسجيل دفعة',
+                  icon: LucideIcons.wallet,
+                  style: AppButtonStyle.amber,
+                  // دون قسط محدد لا تُقبل دفعة (409)، فنوجّه المدير لتحديد القسط.
+                  onPressed: d.row.feeSet ? _pay : null,
+                  tooltip: d.row.feeSet ? null : 'حدد قسط الصف أولاً',
+                ),
+              if (_can(P.tuitionDiscount))
+                AppButton(
+                  label: 'تحديد الخصم',
+                  icon: LucideIcons.tag,
+                  style: AppButtonStyle.outline,
+                  onPressed: d.row.feeSet ? _discount : null,
+                  tooltip: d.row.feeSet ? null : 'حدد قسط الصف أولاً',
+                ),
             ],
           ),
           if (!d.row.feeSet) ...[
@@ -638,12 +646,13 @@ class _TuitionScreenState extends State<TuitionScreen> {
                   const EmptyView(message: 'لا توجد دفعات بعد')
                 else
                   UiTable(
-                    columns: const [
-                      UiCol('المبلغ', flex: 3, minWidth: 140),
-                      UiCol('تاريخ الاستلام', flex: 3, minWidth: 130),
-                      UiCol('ملاحظة', flex: 4, minWidth: 160),
-                      UiCol('الحالة', flex: 4, minWidth: 220),
-                      UiCol('الإجراءات', flex: 1, minWidth: 90),
+                    columns: [
+                      const UiCol('المبلغ', flex: 3, minWidth: 140),
+                      const UiCol('تاريخ الاستلام', flex: 3, minWidth: 130),
+                      const UiCol('ملاحظة', flex: 4, minWidth: 160),
+                      const UiCol('الحالة', flex: 4, minWidth: 220),
+                      if (_can(P.tuitionVoid))
+                        const UiCol('الإجراءات', flex: 1, minWidth: 90),
                     ],
                     rows: [
                       for (final p in d.payments)
@@ -683,7 +692,7 @@ class _TuitionScreenState extends State<TuitionScreen> {
                                     ],
                                   )
                                 : Pill.tone('فعّالة', BadgeTone.ok),
-                            p.voided
+                            p.voided || !_can(P.tuitionVoid)
                                 ? const SizedBox.shrink()
                                 : IconActionButton.danger(
                                     icon: LucideIcons.ban,

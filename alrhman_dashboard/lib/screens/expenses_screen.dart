@@ -7,6 +7,7 @@ import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
 import '../core/money.dart';
+import '../core/permissions.dart';
 import '../models/expense.dart';
 import '../models/teacher.dart';
 import '../widgets/accounts/accounts_widgets.dart';
@@ -58,7 +59,7 @@ List<String> _yearMonths(String academicYear) {
   ];
 }
 
-/// المصروفات والتقرير. بيانات الرواتب حسّاسة؛ الشاشة للمدير فقط.
+/// المصروفات والتقرير. الخادم يحجب صفوف الرواتب أو غيرها حسب صلاحية الحساب.
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
 
@@ -85,26 +86,39 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   bool _started = false;
 
   AdminApi get _api => AppScope.of(context).api;
+  bool _can(String permission) => AppScope.of(context).can(permission);
+
+  /// الرواتب بصلاحية، وبقية الفئات بأخرى. فئة غير معروفة تحتاج الاثنتين.
+  bool _canEditCategory(int id) {
+    final salaries = _can(P.salariesEdit), others = _can(P.expensesEdit);
+    final category = _categories.where((c) => c.id == id).firstOrNull;
+    if (category == null) return salaries && others;
+    return category.isSalary ? salaries : others;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _loadLookups();
+    _loadCategories();
+    if (_can(P.teachersView)) _loadTeachers();
     _load();
   }
 
-  Future<void> _loadLookups() async {
+  Future<void> _loadCategories() async {
     try {
       final cats = await _api.expenseCategories();
+      if (mounted) setState(() => _categories = cats);
+    } on ApiException catch (e) {
+      if (mounted) _toastError(e.accountsMessage);
+    }
+  }
+
+  Future<void> _loadTeachers() async {
+    try {
       final teachers = await _api.teachers();
-      if (mounted) {
-        setState(() {
-          _categories = cats;
-          _teachers = teachers;
-        });
-      }
+      if (mounted) setState(() => _teachers = teachers);
     } on ApiException catch (e) {
       if (mounted) _toastError(e.accountsMessage);
     }
@@ -174,8 +188,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     }
     final saved = await ExpenseFormDialog.show(
       context,
-      categories: _categories,
-      teachers: _teachers,
+      categories: [
+        for (final c in _categories)
+          if (_canEditCategory(c.id)) c,
+      ],
+      teachers: _can(P.teachersView) ? _teachers : null,
       academicYear: _list?.academicYear ?? '',
       onSubmit: (cat, amount, date, note, teacher) => _api.createExpense(
         categoryId: cat,
@@ -198,7 +215,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
     if (!saved || !mounted) return;
     showAppToast(context, 'تمت إضافة الفئة');
-    _loadLookups();
+    _loadCategories();
   }
 
   Future<void> _void(Expense e) async {
@@ -232,6 +249,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   Widget build(BuildContext context) {
     final year = _list?.academicYear;
+    final canReport = _can(P.reportsView);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -241,35 +259,43 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               ? null
               : Pill.tone(year, BadgeTone.tint, ltr: true),
           actions: [
-            AppButton(
-              label: 'فئة جديدة',
-              icon: LucideIcons.tag,
-              style: AppButtonStyle.outline,
-              onPressed: _categories.isEmpty ? null : _addCategory,
-            ),
+            if (_can(P.expensesEdit))
+              AppButton(
+                label: 'فئة جديدة',
+                icon: LucideIcons.tag,
+                style: AppButtonStyle.outline,
+                onPressed: _categories.isEmpty ? null : _addCategory,
+              ),
           ],
-          cta: AppButton(
-            label: 'إضافة مصروف',
-            icon: LucideIcons.plus,
-            style: AppButtonStyle.amber,
-            onPressed: _add,
-          ),
+          cta: !_can(P.expensesEdit) && !_can(P.salariesEdit)
+              ? null
+              : AppButton(
+                  label: 'إضافة مصروف',
+                  icon: LucideIcons.plus,
+                  style: AppButtonStyle.amber,
+                  onPressed: _add,
+                ),
         ),
-        const SizedBox(height: 20),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SegTabs<_ExpensesView>(
-            value: _view,
-            onChanged: _setView,
-            items: const [
-              (_ExpensesView.list, 'قائمة المصروفات'),
-              (_ExpensesView.report, 'تقرير السنة'),
-            ],
-            icons: const [LucideIcons.receipt, LucideIcons.chartColumn],
+        if (canReport) ...[
+          const SizedBox(height: 20),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SegTabs<_ExpensesView>(
+              value: _view,
+              onChanged: _setView,
+              items: const [
+                (_ExpensesView.list, 'قائمة المصروفات'),
+                (_ExpensesView.report, 'تقرير السنة'),
+              ],
+              icons: const [LucideIcons.receipt, LucideIcons.chartColumn],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 20),
-        if (_view == _ExpensesView.list) _listView() else _report(),
+        if (_view == _ExpensesView.list || !canReport)
+          _listView()
+        else
+          _report(),
       ],
     );
   }
@@ -318,21 +344,22 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   },
                 ),
               ),
-              SizedBox(
-                width: 230,
-                child: AppDropdown<int?>(
-                  value: _teacherId,
-                  fill: AppColors.canvas,
-                  items: [
-                    const DropdownItem(null, 'كل المعلمين'),
-                    for (final t in _teachers) DropdownItem(t.id, t.fullName),
-                  ],
-                  onChanged: (v) {
-                    setState(() => _teacherId = v);
-                    _load();
-                  },
+              if (_can(P.teachersView))
+                SizedBox(
+                  width: 230,
+                  child: AppDropdown<int?>(
+                    value: _teacherId,
+                    fill: AppColors.canvas,
+                    items: [
+                      const DropdownItem(null, 'كل المعلمين'),
+                      for (final t in _teachers) DropdownItem(t.id, t.fullName),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _teacherId = v);
+                      _load();
+                    },
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -366,13 +393,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     icon: LucideIcons.receipt,
                   )
                 : UiTable(
-                    columns: const [
-                      UiCol('التاريخ', flex: 2, minWidth: 120),
-                      UiCol('الفئة', flex: 3, minWidth: 140),
-                      UiCol('المبلغ', flex: 3, minWidth: 140),
-                      UiCol('المعلم / الملاحظة', flex: 4, minWidth: 220),
-                      UiCol('الحالة', flex: 3, minWidth: 200),
-                      UiCol('الإجراءات', flex: 1, minWidth: 90),
+                    columns: [
+                      const UiCol('التاريخ', flex: 2, minWidth: 120),
+                      const UiCol('الفئة', flex: 3, minWidth: 140),
+                      const UiCol('المبلغ', flex: 3, minWidth: 140),
+                      const UiCol('المعلم / الملاحظة', flex: 4, minWidth: 220),
+                      const UiCol('الحالة', flex: 3, minWidth: 200),
+                      if (_can(P.expensesEdit) || _can(P.salariesEdit))
+                        const UiCol('الإجراءات', flex: 1, minWidth: 90),
                     ],
                     rows: [for (final e in list.expenses) _row(e)],
                   ),
@@ -428,7 +456,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 ],
               )
             : Pill.tone('فعّال', BadgeTone.ok),
-        e.voided
+        e.voided || !_canEditCategory(e.category.id)
             ? const SizedBox.shrink()
             : IconActionButton.danger(
                 icon: LucideIcons.ban,

@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../core/school_day_info.dart';
 import '../models/holiday.dart';
 import '../models/activity_log.dart';
@@ -10,6 +14,8 @@ import '../models/attendance_entry.dart';
 import '../models/dashboard_stats.dart';
 import '../models/device.dart';
 import '../models/expense.dart';
+import '../models/session.dart';
+import '../models/staff_account.dart';
 import '../models/student.dart';
 import '../models/teacher.dart';
 import '../models/tuition.dart';
@@ -27,6 +33,9 @@ class AdminApi {
 
   final ApiClient _client;
   final TokenStore _store;
+
+  /// الحساب الحالي وصلاحياته؛ null قبل الدخول أو قبل قراءة `/me`.
+  final session = ValueNotifier<Session?>(null);
 
   String? username;
 
@@ -171,7 +180,7 @@ class AdminApi {
 
   // ---------------------------------------------------------------- الجلسة
 
-  /// يستعيد الجلسة المحفوظة إن وُجدت. يرجع true عند وجود توكن.
+  /// يستعيد التوكن المحفوظ إن وُجد. الصلاحيات تُقرأ بعده بـ [refreshMe].
   Future<bool> restoreSession() async {
     final token = await _store.readToken();
     if (token == null || token.isEmpty) return false;
@@ -185,16 +194,135 @@ class AdminApi {
       'username': user,
       'password': password,
     }, auth: false);
-    final token = (json['data'] as Map<String, dynamic>)['token'] as String;
+    final data = json['data'] as Map<String, dynamic>;
+    final token = data['token'] as String;
     _client.token = token;
     username = user;
+    session.value = Session.fromJson(data, username: user);
     await _store.save(token: token, username: user);
+    // الاسم المعروض والمعرّف يأتيان من /me؛ فشلها هنا لا يمنع الدخول.
+    unawaited(refreshMe().catchError((_) {}));
+  }
+
+  Future<void>? _refreshing;
+  String? _refreshingToken;
+
+  /// يقرأ الحساب وصلاحياته من الخادم. طلب واحد في كل وقت لنفس التوكن.
+  Future<void> refreshMe() {
+    final token = _client.token;
+    if (_refreshing != null && _refreshingToken == token) return _refreshing!;
+    late final Future<void> run;
+    run = _readMe(token).whenComplete(() {
+      if (identical(_refreshing, run)) _refreshing = null;
+    });
+    _refreshingToken = token;
+    return _refreshing = run;
+  }
+
+  Future<void> _readMe(String? token) async {
+    final json = await _client.getJson('/api/admin/me');
+    // انتهت الجلسة أو تبدّل التوكن أثناء الطلب: الرد لم يعد يخص الجلسة الحالية.
+    if (token == null || token != _client.token) return;
+    final me = Session.fromJson(json['data'] as Map<String, dynamic>);
+    username = me.username;
+    session.value = me;
+  }
+
+  /// بعد 403: قد يكون المدير غيّر الصلاحيات. تُتجاهل إن كانت القراءة جارية.
+  void refreshAfterForbidden() {
+    if (_refreshing != null || session.value == null) return;
+    unawaited(refreshMe().catchError((_) {}));
   }
 
   Future<void> logout() async {
     _client.token = null;
     username = null;
+    session.value = null;
     await _store.clear();
+  }
+
+  /// تغيير كلمة مرور الحساب الحالي؛ يحل التوكن الجديد محل القديم.
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    final json = await _client.putJson('/api/admin/me/password', {
+      'current_password': current,
+      'new_password': next,
+    }, keepSession: (m) => m.contains('current_password'));
+    final token = (json['data'] as Map<String, dynamic>)['token'] as String;
+    _client.token = token;
+    await _store.save(token: token, username: username ?? '');
+  }
+
+  /// تفعيل حساب برمز من المدير (بلا توكن). بعدها يسجّل الموظف الدخول.
+  Future<void> activate({
+    required String username,
+    required String code,
+    required String newPassword,
+  }) => _client.postJson('/api/admin/activate', {
+    'username': username,
+    'code': code,
+    'new_password': newPassword,
+  }, auth: false);
+
+  // ------------------------------------------------------- حسابات الموظفين
+
+  Future<List<StaffAccount>> staffAccounts() async {
+    final json = await _client.getJson('/api/admin/accounts');
+    return [
+      for (final a in json['data'] as List)
+        StaffAccount.fromJson(a as Map<String, dynamic>),
+    ];
+  }
+
+  Future<List<StaffRole>> staffRoles() async =>
+      parseRoles((await _client.getJson('/api/admin/roles'))['data']);
+
+  Future<ActivationCode> createStaffAccount({
+    required String username,
+    required String displayName,
+    required List<int> roleIds,
+  }) async => _activationCode(
+    await _client.postJson('/api/admin/accounts', {
+      'username': username,
+      if (displayName.isNotEmpty) 'display_name': displayName,
+      'role_ids': roleIds,
+    }),
+    username,
+  );
+
+  Future<void> updateStaffAccount(
+    int id, {
+    String? displayName,
+    List<int>? roleIds,
+    bool? isActive,
+  }) => _client.putJson('/api/admin/accounts', {
+    'id': id,
+    'display_name': ?displayName,
+    'role_ids': ?roleIds,
+    'is_active': ?isActive,
+  });
+
+  Future<ActivationCode> newActivationCode(StaffAccount account) async =>
+      _activationCode(
+        await _client.postJson('/api/admin/accounts/activation-code', {
+          'id': account.id,
+        }),
+        account.username,
+      );
+
+  ActivationCode _activationCode(Map<String, dynamic> json, String username) {
+    final data = json['data'] as Map<String, dynamic>;
+    return ActivationCode(
+      username:
+          (data['account'] as Map<String, dynamic>?)?['username'] as String? ??
+          username,
+      code: data['activation_code'] as String,
+      expiresAt: DateTime.tryParse(
+        data['activation_expires_at'] as String? ?? '',
+      ),
+    );
   }
 
   // ------------------------------------------------------------ لوحة التحكم
@@ -394,7 +522,10 @@ class AdminApi {
   }
   // ---------------------------------------------------------------- المعلمون
 
-  Future<List<Teacher>> teachers({String? search, TeacherStatus? status}) async {
+  Future<List<Teacher>> teachers({
+    String? search,
+    TeacherStatus? status,
+  }) async {
     final json = await _client.getJson(
       '/api/admin/teachers',
       query: {
@@ -414,7 +545,9 @@ class AdminApi {
       '/api/admin/teachers',
       query: {'id': '$id'},
     );
-    return Teacher.fromJson((json['data'] as List).first as Map<String, dynamic>);
+    return Teacher.fromJson(
+      (json['data'] as List).first as Map<String, dynamic>,
+    );
   }
 
   Future<Teacher> createTeacher(TeacherInput input) async {

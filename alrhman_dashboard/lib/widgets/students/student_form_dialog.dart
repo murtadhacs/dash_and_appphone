@@ -70,6 +70,9 @@ class StudentFormDialog extends StatefulWidget {
   /// الصفوف والشعب الموجودة فعلاً في بيانات الطلاب (تُستخدم كخيارات، وإلا القوائم الافتراضية).
   final List<String> knownGrades;
   final List<String> knownSections;
+
+  /// false = يُخفى حقل كلمة المرور لولي أمر مسجّل (`parents.reset_pin`).
+  final bool canResetPin;
   final Future<void> Function(StudentInput input) onSubmit;
 
   const StudentFormDialog({
@@ -79,6 +82,7 @@ class StudentFormDialog extends StatefulWidget {
     this.knownStudents = const [],
     this.knownGrades = const [],
     this.knownSections = const [],
+    this.canResetPin = true,
     required this.onSubmit,
   });
 
@@ -89,6 +93,7 @@ class StudentFormDialog extends StatefulWidget {
     List<Student> knownStudents = const [],
     List<String> knownGrades = const [],
     List<String> knownSections = const [],
+    bool canResetPin = true,
     required Future<void> Function(StudentInput input) onSubmit,
   }) {
     return showDialog<StudentInput>(
@@ -100,6 +105,7 @@ class StudentFormDialog extends StatefulWidget {
         knownStudents: knownStudents,
         knownGrades: knownGrades,
         knownSections: knownSections,
+        canResetPin: canResetPin,
         onSubmit: onSubmit,
       ),
     );
@@ -375,9 +381,7 @@ class _StudentFormDialogState extends State<StudentFormDialog> {
                   _rfidError = null;
                   _suggestedRfid = null;
                 }),
-                hint: _isEdit
-                    ? 'رقم المستخدم المسجّل على الجهاز'
-                    : 'مثال: 100',
+                hint: _isEdit ? 'رقم المستخدم المسجّل على الجهاز' : 'مثال: 100',
               ),
               help:
                   'يجب أن يطابق رقم المستخدم في جهاز البصمة تماماً. أرقام الطلاب من 100 فأكثر، '
@@ -518,7 +522,7 @@ class _StudentFormDialogState extends State<StudentFormDialog> {
                 '${widget.knownStudents.any((s) => IraqiPhone.normalize(s.parentPhone) == _normalizedPhone) ? '\nالأبناء المسجّلون: ${widget.knownStudents.where((s) => IraqiPhone.normalize(s.parentPhone) == _normalizedPhone).map((s) => s.name).join('، ')}' : ''}',
               )
             else ...[
-              _pinSection(),
+              if (_isNewParent || widget.canResetPin) _pinSection(),
               if (!_isEdit && _isNewParent) ...[
                 const SizedBox(height: 12),
                 const DialogNote(

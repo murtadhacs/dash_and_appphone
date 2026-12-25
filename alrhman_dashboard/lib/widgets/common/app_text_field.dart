@@ -107,6 +107,7 @@ class AppTextField extends StatelessWidget {
   final bool obscure;
   final bool password;
   final bool requiredField;
+  final bool readOnly;
   final int? maxLength;
   final int maxLines;
   final TextInputType? keyboardType;
@@ -134,6 +135,7 @@ class AppTextField extends StatelessWidget {
     this.obscure = false,
     this.password = false,
     this.requiredField = false,
+    this.readOnly = false,
     this.maxLength,
     this.maxLines = 1,
     this.keyboardType,
@@ -156,6 +158,7 @@ class AppTextField extends StatelessWidget {
     final field = TextFormField(
       controller: controller,
       focusNode: focusNode,
+      readOnly: readOnly,
       obscureText: obscure,
       autocorrect: !password,
       enableSuggestions: !password,

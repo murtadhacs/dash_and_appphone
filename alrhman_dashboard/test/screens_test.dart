@@ -9,6 +9,7 @@ import 'package:alrhman_dashboard/api/app_services.dart';
 import 'package:alrhman_dashboard/api/api_client.dart';
 import 'package:alrhman_dashboard/api/admin_api.dart';
 import 'package:alrhman_dashboard/api/token_store.dart';
+import 'package:alrhman_dashboard/core/baghdad_time.dart';
 import 'package:alrhman_dashboard/app_shell.dart';
 import 'package:alrhman_dashboard/screens/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -122,6 +123,10 @@ void main() {
     await initializeDateFormatting();
     await _loadCairo();
   });
+
+  // الأربعاء 2026-12-23 الساعة 10 صباحاً ببغداد: يوم دوام أياً كان يوم التشغيل.
+  setUp(() => BaghdadTime.clock = () => DateTime.utc(2026, 12, 23, 7));
+  tearDown(() => BaghdadTime.clock = DateTime.now);
 
   testWidgets(
     'overview shortcuts open banner and leave forms; one report export',
@@ -296,7 +301,10 @@ void main() {
 
     final pinField = find.widgetWithText(TextFormField, 'فارغ = بدون تغيير');
     expect(pinField, findsNothing);
-    expect(find.textContaining('سيُربط الطالب بحساب ولي الأمر المسجّل'), findsOneWidget);
+    expect(
+      find.textContaining('سيُربط الطالب بحساب ولي الأمر المسجّل'),
+      findsOneWidget,
+    );
 
     await tester.enterText(
       find.widgetWithText(TextFormField, 'مثال: 100'),
@@ -408,8 +416,4 @@ void main() {
   });
 }
 
-String _todayStr() {
-  final d = DateTime.now().toUtc().add(const Duration(hours: 3));
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${d.year}-${two(d.month)}-${two(d.day)}';
-}
+String _todayStr() => BaghdadTime.apiDate(BaghdadTime.today());

@@ -7,6 +7,7 @@ import 'package:alrhman_dashboard/api/admin_api.dart';
 import 'package:alrhman_dashboard/api/api_client.dart';
 import 'package:alrhman_dashboard/api/app_services.dart';
 import 'package:alrhman_dashboard/api/token_store.dart';
+import 'package:alrhman_dashboard/core/baghdad_time.dart';
 import 'package:alrhman_dashboard/app_shell.dart';
 import 'package:alrhman_dashboard/core/app_colors.dart';
 import 'package:flutter/material.dart';
@@ -61,7 +62,14 @@ http.Response? _extra(http.BaseRequest req) {
         ],
       });
     case '/api/admin/schedule':
-      const subjects = ['رياضيات', 'عربي', 'علوم', 'إنجليزي', 'تربية إسلامية', 'اجتماعيات'];
+      const subjects = [
+        'رياضيات',
+        'عربي',
+        'علوم',
+        'إنجليزي',
+        'تربية إسلامية',
+        'اجتماعيات',
+      ];
       const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
       return _json({
         'data': [
@@ -106,7 +114,8 @@ http.Response? _extra(http.BaseRequest req) {
           {
             'id': 1,
             'title': 'تذكير بموعد اجتماع أولياء الأمور',
-            'body': 'نود تذكيركم بموعد الاجتماع يوم الأحد القادم في تمام الساعة 10 صباحاً.',
+            'body':
+                'نود تذكيركم بموعد الاجتماع يوم الأحد القادم في تمام الساعة 10 صباحاً.',
             'audience': {'type': 'all'},
             'recipient_count': 418,
             'read_count': 312,
@@ -178,8 +187,17 @@ Future<void> _loadFonts() async {
       ),
     );
   await icons.load();
-  final lucidePath =
-      '${Platform.environment['LOCALAPPDATA']}/Pub/Cache/hosted/pub.dev/lucide_icons_flutter-4.0.1/assets/lucide.ttf';
+  // موقع الحزمة من package_config.json، فيعمل على كل نظام وأي نسخة منها.
+  final config =
+      jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final package = (config['packages'] as List)
+      .cast<Map<String, dynamic>>()
+      .firstWhere((p) => p['name'] == 'lucide_icons_flutter');
+  final root = Directory(
+    '.dart_tool',
+  ).absolute.uri.resolve('${package['rootUri']}/');
+  final lucidePath = root.resolve('assets/lucide.ttf').toFilePath();
   final lucide = FontLoader('packages/lucide_icons_flutter/Lucide')
     ..addFont(
       Future.value(ByteData.sublistView(File(lucidePath).readAsBytesSync())),
@@ -298,6 +316,10 @@ Future<void> _end(WidgetTester t) async {
 }
 
 void main() {
+  // يوم دوام ثابت، فلا تتغير الصور بيوم التشغيل.
+  setUp(() => BaghdadTime.clock = () => DateTime.utc(2026, 12, 23, 7));
+  tearDown(() => BaghdadTime.clock = DateTime.now);
+
   setUpAll(() async {
     await initializeDateFormatting();
     await _loadFonts();
@@ -350,7 +372,9 @@ void main() {
   });
 
   for (final width in [390.0, 820.0]) {
-    testWidgets('narrow $width: every tab lays out without overflow', (t) async {
+    testWidgets('narrow $width: every tab lays out without overflow', (
+      t,
+    ) async {
       await _pump(t, size: Size(width, 1400));
       for (final label in [
         'الطلاب',

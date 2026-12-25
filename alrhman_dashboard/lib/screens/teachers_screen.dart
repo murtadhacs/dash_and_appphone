@@ -10,6 +10,7 @@ import '../api/app_services.dart';
 import '../core/app_colors.dart';
 import '../core/baghdad_time.dart';
 import '../core/iraqi_phone.dart';
+import '../core/permissions.dart';
 import '../models/teacher.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_card.dart';
@@ -62,6 +63,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
   bool _started = false;
 
   AdminApi get _api => AppScope.of(context).api;
+  bool get _canEdit => AppScope.of(context).can(P.teachersEdit);
 
   @override
   void didChangeDependencies() {
@@ -197,6 +199,8 @@ class _TeachersScreenState extends State<TeachersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canAttendance = AppScope.of(context).can(P.teachersAttendance);
+    final list = _view == _TeachersView.list || !canAttendance;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -210,33 +214,37 @@ class _TeachersScreenState extends State<TeachersScreen> {
               label: 'تحديث',
               icon: LucideIcons.refreshCw,
               style: AppButtonStyle.outline,
-              onPressed: _view == _TeachersView.list
+              onPressed: list
                   ? (_loading ? null : _load)
                   : (_dayLoading ? null : _loadDay),
             ),
           ],
-          cta: AppButton(
-            label: 'إضافة معلم',
-            icon: LucideIcons.plus,
-            style: AppButtonStyle.amber,
-            onPressed: _add,
-          ),
+          cta: !_canEdit
+              ? null
+              : AppButton(
+                  label: 'إضافة معلم',
+                  icon: LucideIcons.plus,
+                  style: AppButtonStyle.amber,
+                  onPressed: _add,
+                ),
         ),
-        const SizedBox(height: 20),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SegTabs<_TeachersView>(
-            value: _view,
-            onChanged: _setView,
-            items: const [
-              (_TeachersView.list, 'قائمة المعلمين'),
-              (_TeachersView.attendance, 'حضور المعلمين'),
-            ],
-            icons: const [LucideIcons.users, LucideIcons.fingerprintPattern],
+        if (canAttendance) ...[
+          const SizedBox(height: 20),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SegTabs<_TeachersView>(
+              value: _view,
+              onChanged: _setView,
+              items: const [
+                (_TeachersView.list, 'قائمة المعلمين'),
+                (_TeachersView.attendance, 'حضور المعلمين'),
+              ],
+              icons: const [LucideIcons.users, LucideIcons.fingerprintPattern],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 20),
-        if (_view == _TeachersView.list) _list() else _attendance(),
+        if (list) _list() else _attendance(),
       ],
     );
   }
@@ -298,13 +306,14 @@ class _TeachersScreenState extends State<TeachersScreen> {
                     icon: LucideIcons.users,
                   )
                 : UiTable(
-                    columns: const [
-                      UiCol('المعلم', flex: 4, minWidth: 240),
-                      UiCol('التخصص', flex: 3, minWidth: 140),
-                      UiCol('الهاتف', flex: 3, minWidth: 140),
-                      UiCol('رقم البصمة', flex: 2, minWidth: 110),
-                      UiCol('الحالة', flex: 2, minWidth: 130),
-                      UiCol('الإجراءات', flex: 1, minWidth: 90),
+                    columns: [
+                      const UiCol('المعلم', flex: 4, minWidth: 240),
+                      const UiCol('التخصص', flex: 3, minWidth: 140),
+                      const UiCol('الهاتف', flex: 3, minWidth: 140),
+                      const UiCol('رقم البصمة', flex: 2, minWidth: 110),
+                      const UiCol('الحالة', flex: 2, minWidth: 130),
+                      if (_canEdit)
+                        const UiCol('الإجراءات', flex: 1, minWidth: 90),
                     ],
                     rows: [for (final t in teachers) _row(t)],
                   ),
@@ -332,11 +341,12 @@ class _TeachersScreenState extends State<TeachersScreen> {
           ? Pill.tone('غير مسجل', BadgeTone.gray)
           : Pill.tone(t.rfidTag!, BadgeTone.tint, ltr: true, mono: true),
       Pill.tone(t.status.label, _statusTone(t.status)),
-      IconActionButton(
-        icon: LucideIcons.pencil,
-        tooltip: 'تعديل بيانات المعلم',
-        onPressed: () => _edit(t),
-      ),
+      if (_canEdit)
+        IconActionButton(
+          icon: LucideIcons.pencil,
+          tooltip: 'تعديل بيانات المعلم',
+          onPressed: () => _edit(t),
+        ),
     ],
   );
 

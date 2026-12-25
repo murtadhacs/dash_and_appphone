@@ -18,10 +18,18 @@ import '../ui/seg_tabs.dart';
 class HolidayControls extends StatefulWidget {
   final AdminApi api;
   final Future<void> Function() onChanged;
+
+  /// أزرار الإنشاء والإلغاء (`holidays.manage`).
+  final bool canManage;
+
+  /// دون `broadcasts.send` يُخفى مفتاح الإشعار ويُرسل `notify: false`.
+  final bool canNotify;
   const HolidayControls({
     super.key,
     required this.api,
     required this.onChanged,
+    required this.canManage,
+    required this.canNotify,
   });
   @override
   State<HolidayControls> createState() => _HolidayControlsState();
@@ -145,7 +153,7 @@ class _HolidayControlsState extends State<HolidayControls> {
   Future<void> _cancel(Holiday h) async {
     final options = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _CancelOptions(holiday: h),
+      builder: (_) => _CancelOptions(holiday: h, canNotify: widget.canNotify),
     );
     if (options == null || !mounted) return;
     setState(() {
@@ -198,7 +206,8 @@ class _HolidayControlsState extends State<HolidayControls> {
   Future<void> _manage(String mode) async {
     final result = await showDialog<_ManageResult>(
       context: context,
-      builder: (_) => _ManageDialog(mode: mode, items: _items),
+      builder: (_) =>
+          _ManageDialog(mode: mode, items: _items, canNotify: widget.canNotify),
     );
     if (result == null || !mounted) return;
     if (result.cancel != null) {
@@ -303,20 +312,22 @@ class _HolidayControlsState extends State<HolidayControls> {
                 : 'عطلة جارية: ${active.title}',
             BadgeTone.warn,
           ),
-        AppButton(
-          label: 'إدارة العطل',
-          icon: LucideIcons.calendarDays,
-          style: AppButtonStyle.outline,
-          small: true,
-          onPressed: _busy ? null : () => _manage('day'),
-        ),
-        AppButton(
-          label: 'إيقاف الدوام',
-          icon: LucideIcons.pause,
-          style: AppButtonStyle.outline,
-          small: true,
-          onPressed: _busy ? null : () => _manage('pause'),
-        ),
+        if (widget.canManage) ...[
+          AppButton(
+            label: 'إدارة العطل',
+            icon: LucideIcons.calendarDays,
+            style: AppButtonStyle.outline,
+            small: true,
+            onPressed: _busy ? null : () => _manage('day'),
+          ),
+          AppButton(
+            label: 'إيقاف الدوام',
+            icon: LucideIcons.pause,
+            style: AppButtonStyle.outline,
+            small: true,
+            onPressed: _busy ? null : () => _manage('pause'),
+          ),
+        ],
       ],
     );
   }
@@ -332,7 +343,12 @@ class _ManageResult {
 class _ManageDialog extends StatefulWidget {
   final String mode;
   final List<Holiday> items;
-  const _ManageDialog({required this.mode, required this.items});
+  final bool canNotify;
+  const _ManageDialog({
+    required this.mode,
+    required this.items,
+    required this.canNotify,
+  });
   @override
   State<_ManageDialog> createState() => _ManageDialogState();
 }
@@ -344,7 +360,7 @@ class _ManageDialogState extends State<_ManageDialog> {
   late String _mode = widget.mode;
   DateTime _start = BaghdadTime.today();
   DateTime? _end;
-  bool _notify = true;
+  late bool _notify = widget.canNotify;
   String? _error;
 
   @override
@@ -539,11 +555,13 @@ class _ManageDialogState extends State<_ManageDialog> {
               hint: 'اختياري',
             ).copyWith(counterText: ''),
           ),
-          const SizedBox(height: 14),
-          _NotifyToggle(
-            value: _notify,
-            onChanged: (v) => setState(() => _notify = v),
-          ),
+          if (widget.canNotify) ...[
+            const SizedBox(height: 14),
+            _NotifyToggle(
+              value: _notify,
+              onChanged: (v) => setState(() => _notify = v),
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             DialogNote(_error!, tone: NoteTone.bad),
@@ -731,14 +749,15 @@ class _NotifyToggle extends StatelessWidget {
 
 class _CancelOptions extends StatefulWidget {
   final Holiday holiday;
-  const _CancelOptions({required this.holiday});
+  final bool canNotify;
+  const _CancelOptions({required this.holiday, required this.canNotify});
   @override
   State<_CancelOptions> createState() => _CancelOptionsState();
 }
 
 class _CancelOptionsState extends State<_CancelOptions> {
   final _notes = TextEditingController();
-  bool _notify = true;
+  late bool _notify = widget.canNotify;
   @override
   void dispose() {
     _notes.dispose();
@@ -766,11 +785,13 @@ class _CancelOptionsState extends State<_CancelOptions> {
             hint: 'اختياري',
           ).copyWith(counterText: ''),
         ),
-        const SizedBox(height: 12),
-        _NotifyToggle(
-          value: _notify,
-          onChanged: (v) => setState(() => _notify = v),
-        ),
+        if (widget.canNotify) ...[
+          const SizedBox(height: 12),
+          _NotifyToggle(
+            value: _notify,
+            onChanged: (v) => setState(() => _notify = v),
+          ),
+        ],
         const SizedBox(height: 20),
         DialogActions(
           children: [

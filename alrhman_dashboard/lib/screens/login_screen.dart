@@ -2,14 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../core/app_colors.dart';
 import '../core/assets.dart';
+import '../widgets/login/activate_form_panel.dart';
 import '../widgets/login/login_brand_panel.dart';
 import '../widgets/login/login_form_panel.dart';
 
 /// صفحة الدخول بعرض الشاشة كاملة كما في Figma: لوحة الهوية الكحلية يميناً
 /// (في RTL) وبطاقة الدخول البيضاء على لوحة رمادية يساراً.
-class LoginScreen extends StatelessWidget {
+///
+/// البطاقة نفسها تعرض «تفعيل الحساب» عند طلبه.
+class LoginScreen extends StatefulWidget {
   final VoidCallback onLoginSuccess;
   const LoginScreen({super.key, required this.onLoginSuccess});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _activating = false;
+  String? _activatedUsername;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +65,8 @@ class LoginScreen extends StatelessWidget {
 
   Widget _narrow() => SafeArea(
     child: SingleChildScrollView(
+      // مفتاح لكل نموذج، فيبدأ كل منهما من أعلاه على الجوال.
+      key: ValueKey(_activating),
       padding: const EdgeInsets.all(20),
       child: Center(
         child: ConstrainedBox(
@@ -94,7 +107,19 @@ class LoginScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.card),
         boxShadow: AppShadows.card,
       ),
-      child: LoginFormPanel(onLoginSuccess: onLoginSuccess),
+      child: _activating
+          ? ActivateFormPanel(
+              onBack: () => setState(() => _activating = false),
+              onActivated: (username) => setState(() {
+                _activating = false;
+                _activatedUsername = username;
+              }),
+            )
+          : LoginFormPanel(
+              onLoginSuccess: widget.onLoginSuccess,
+              onActivate: () => setState(() => _activating = true),
+              activatedUsername: _activatedUsername,
+            ),
     ),
   );
 

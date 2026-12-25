@@ -8,63 +8,75 @@ import '../ui/hover.dart';
 
 /// قسم الترحيب وبطاقات الإجراءات السريعة كما في Figma:
 /// العنوان الكبير يميناً، ثم بطاقة «+» المنقطة، ثم خمس بطاقات ملوّنة طويلة.
+/// تظهر بطاقات الإجراءات المسموحة للحساب فقط.
 class DashboardHero extends StatelessWidget {
-  final VoidCallback onAddStudent, onGrantLeave, onAddSchedule, onAddBanner;
+  /// null = غير مسموح، فتُخفى البطاقة.
+  final VoidCallback? onAddStudent, onGrantLeave, onAddSchedule, onAddBanner;
+
+  /// null أثناء التنزيل؛ إظهار البطاقة من [showExport].
   final VoidCallback? onExport;
+  final bool showExport;
 
   const DashboardHero({
     super.key,
     required this.onAddStudent,
     required this.onGrantLeave,
     required this.onExport,
+    required this.showExport,
     required this.onAddSchedule,
     required this.onAddBanner,
   });
 
   @override
   Widget build(BuildContext context) {
+    var n = 0;
     final cards = [
-      _QuickCard(
-        index: 1,
-        label: 'إضافة طالب',
-        hint: 'سجل طالباً جديداً',
-        icon: LucideIcons.userPlus,
-        background: AppColors.green,
-        onTap: onAddStudent,
-      ),
-      _QuickCard(
-        index: 2,
-        label: 'منح إجازة',
-        hint: 'إجازة رسمية لطالب',
-        icon: LucideIcons.calendarX,
-        background: AppColors.brand,
-        onTap: onGrantLeave,
-      ),
-      _QuickCard(
-        index: 3,
-        label: 'تصدير الحضور',
-        hint: 'ملف Excel لليوم',
-        icon: LucideIcons.download,
-        background: AppColors.amber,
-        foreground: AppColors.text,
-        onTap: onExport,
-      ),
-      _QuickCard(
-        index: 4,
-        label: 'إضافة جدول',
-        hint: 'جدول أسبوعي لصف',
-        icon: LucideIcons.calendar,
-        background: AppColors.slate,
-        onTap: onAddSchedule,
-      ),
-      _QuickCard(
-        index: 5,
-        label: 'إضافة بانر',
-        hint: 'إعلان لتطبيق الأهل',
-        icon: LucideIcons.image,
-        background: AppColors.textSub,
-        onTap: onAddBanner,
-      ),
+      if (onAddStudent != null)
+        _QuickCard(
+          index: ++n,
+          label: 'إضافة طالب',
+          hint: 'سجل طالباً جديداً',
+          icon: LucideIcons.userPlus,
+          background: AppColors.green,
+          onTap: onAddStudent,
+        ),
+      if (onGrantLeave != null)
+        _QuickCard(
+          index: ++n,
+          label: 'منح إجازة',
+          hint: 'إجازة رسمية لطالب',
+          icon: LucideIcons.calendarX,
+          background: AppColors.brand,
+          onTap: onGrantLeave,
+        ),
+      if (showExport)
+        _QuickCard(
+          index: ++n,
+          label: 'تصدير الحضور',
+          hint: 'ملف Excel لليوم',
+          icon: LucideIcons.download,
+          background: AppColors.amber,
+          foreground: AppColors.text,
+          onTap: onExport,
+        ),
+      if (onAddSchedule != null)
+        _QuickCard(
+          index: ++n,
+          label: 'إضافة جدول',
+          hint: 'جدول أسبوعي لصف',
+          icon: LucideIcons.calendar,
+          background: AppColors.slate,
+          onTap: onAddSchedule,
+        ),
+      if (onAddBanner != null)
+        _QuickCard(
+          index: ++n,
+          label: 'إضافة بانر',
+          hint: 'إعلان لتطبيق الأهل',
+          icon: LucideIcons.image,
+          background: AppColors.textSub,
+          onTap: onAddBanner,
+        ),
     ];
 
     return LayoutBuilder(
@@ -75,13 +87,22 @@ class DashboardHero extends StatelessWidget {
             height: 196,
             child: Row(
               children: [
-                const SizedBox(width: 300, child: _Intro()),
+                SizedBox(
+                  width: cards.isEmpty ? 560 : 300,
+                  child: const _Intro(),
+                ),
                 const SizedBox(width: 28),
-                _AddCard(onTap: onAddStudent),
-                const SizedBox(width: 14),
+                if (onAddStudent != null) ...[
+                  _AddCard(onTap: onAddStudent!),
+                  const SizedBox(width: 14),
+                ],
                 for (var i = 0; i < cards.length; i++) ...[
                   if (i > 0) const SizedBox(width: 14),
-                  Expanded(child: cards[i]),
+                  // البطاقات الخمس تملأ العرض؛ والأقل منها تبقى بعرضها المعتاد.
+                  if (cards.length == 5)
+                    Expanded(child: cards[i])
+                  else
+                    SizedBox(width: 170, child: cards[i]),
                 ],
               ],
             ),
@@ -93,7 +114,7 @@ class DashboardHero extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _Intro(),
-            const SizedBox(height: 20),
+            if (cards.isNotEmpty) const SizedBox(height: 20),
             Wrap(
               spacing: 14,
               runSpacing: 14,

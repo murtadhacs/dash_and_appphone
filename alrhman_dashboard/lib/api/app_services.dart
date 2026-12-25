@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../models/session.dart';
 import 'admin_api.dart';
 import 'api_client.dart';
 import 'token_store.dart';
@@ -17,11 +18,17 @@ class AppServices {
   final ApiClient client;
   final AdminApi api;
   final TokenStore store;
+
+  /// هل يملك الحساب الحالي الصلاحية؟ بلا جلسة = لا.
+  bool can(String permission) => api.session.value?.can(permission) ?? false;
+  bool canAny(Iterable<String> any) => api.session.value?.canAny(any) ?? false;
 }
 
-/// يمرّر [AppServices] لأي ودجت دون تمريرها يدوياً.
-class AppScope extends InheritedWidget {
-  const AppScope({super.key, required this.services, required super.child});
+/// يمرّر [AppServices] لأي ودجت دون تمريرها يدوياً، ويعيد بناء من يستخدمه
+/// عند تغيّر الحساب أو صلاحياته.
+class AppScope extends InheritedNotifier<ValueNotifier<Session?>> {
+  AppScope({super.key, required this.services, required super.child})
+    : super(notifier: services.api.session);
 
   final AppServices services;
 
@@ -30,7 +37,4 @@ class AppScope extends InheritedWidget {
     assert(scope != null, 'AppScope غير موجود فوق هذا الودجت');
     return scope!.services;
   }
-
-  @override
-  bool updateShouldNotify(AppScope old) => services != old.services;
 }

@@ -9,6 +9,7 @@ import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
 import '../core/baghdad_time.dart';
+import '../core/permissions.dart';
 import '../models/attendance_entry.dart';
 import '../models/dashboard_stats.dart';
 import '../models/device.dart';
@@ -31,8 +32,10 @@ import 'attendance_screen.dart' show attendancePollInterval;
 /// لقطة كاملة لبيانات لوحة التحكم.
 class _Snapshot {
   final DashboardStats stats;
-  final AttendanceDay today;
-  final List<Device> devices;
+
+  /// null = لا يملك الحساب صلاحية رؤيتها، فلم تُطلب.
+  final AttendanceDay? today;
+  final List<Device>? devices;
   final Map<int, Student> students;
   const _Snapshot(this.stats, this.today, this.devices, this.students);
 }
@@ -40,9 +43,11 @@ class _Snapshot {
 /// شاشة لوحة التحكم الرئيسية (بيانات حيّة، تتحدّث كل 20 ثانية).
 class DashboardScreen extends StatefulWidget {
   final ValueChanged<NavigationTab> onNavigate;
-  final VoidCallback onOpenQuickLeave;
-  final VoidCallback onOpenAddStudent;
-  final VoidCallback onOpenSchedule, onOpenBanner;
+
+  /// null = اختصار غير مسموح للحساب، فتُخفى بطاقته.
+  final VoidCallback? onOpenQuickLeave;
+  final VoidCallback? onOpenAddStudent;
+  final VoidCallback? onOpenSchedule, onOpenBanner;
 
   const DashboardScreen({
     super.key,
@@ -94,19 +99,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
     try {
       final today = BaghdadTime.today();
-      final results = await Future.wait([
+      final scope = AppScope.of(context);
+      // لا نطلب إلا ما يراه الحساب.
+      final attendance = scope.can(P.attendanceView);
+      final results = await Future.wait<Object?>([
         _api.dashboard(),
-        _api.attendance(today),
-        _api.devices(),
+        if (attendance) _api.attendance(today) else Future.value(),
+        if (scope.can(P.devicesView)) _api.devices() else Future.value(),
         // قائمة الطلاب للصف والشعبة فقط؛ فشلها لا يمنع عرض اللوحة.
-        _api.students().catchError((_) => <Student>[]),
+        if (attendance && scope.can(P.studentsView))
+          _api.students().catchError((_) => <Student>[])
+        else
+          Future.value(const <Student>[]),
       ]);
       if (!mounted) return;
       setState(() {
         _data = _Snapshot(
           results[0] as DashboardStats,
-          results[1] as AttendanceDay,
-          results[2] as List<Device>,
+          results[1] as AttendanceDay?,
+          results[2] as List<Device>?,
           {for (final s in results[3] as List<Student>) s.id: s},
         );
         _error = null;
@@ -155,6 +166,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = AppScope.of(context);
     final data = _data;
     final header = PageHeader(
       title: 'نظرة عامة',
@@ -200,16 +212,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           );
-    final feed = LiveFeedCard(
-      arrivals: data.today.arrivals,
-      students: data.students,
-      lastUpdated: _lastUpdated == null
-          ? '—'
-          : '\u2066${_timeFmt.format(_lastUpdated!)}\u2069',
-      refreshing: _refreshing,
-      onRefresh: _load,
-      onOpenFullLog: () => widget.onNavigate(NavigationTab.attendance),
-    );
+    final today = scope.can(P.attendanceView) ? data.today : null;
+    final devices = scope.can(P.devicesView) ? data.devices : null;
+    final feed = today == null
+        ? null
+        : LiveFeedCard(
+            arrivals: today.arrivals,
+            students: data.students,
+            lastUpdated: _lastUpdated == null
+                ? '—'
+                : '\u2066${_timeFmt.format(_lastUpdated!)}\u2069',
+            refreshing: _refreshing,
+            onRefresh: _load,
+            onOpenFullLog: () => widget.onNavigate(NavigationTab.attendance),
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,6 +236,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onAddStudent: widget.onOpenAddStudent,
           onGrantLeave: widget.onOpenQuickLeave,
           onExport: _exporting ? null : _exportToday,
+          showExport: scope.can(P.attendanceView),
           onAddSchedule: widget.onOpenSchedule,
           onAddBanner: widget.onOpenBanner,
         ),
@@ -231,11 +248,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               value: '${s.totalStudents}',
               icon: LucideIcons.graduationCap,
             ),
-            KpiTile(
-              label: 'أولياء الأمور',
-              value: '${s.totalParents}',
-              icon: LucideIcons.users,
-            ),
+            if (scope.can(P.studentsContacts))
+              KpiTile(
+                label: 'أولياء الأمور',
+                value: '${s.totalParents}',
+                icon: LucideIcons.users,
+              ),
             KpiTile(
               label: 'الحاضرون اليوم',
               value: '${s.presentToday}',
@@ -262,7 +280,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const SizedBox(height: 24),
         LayoutBuilder(
           builder: (context, c) {
-            if (c.maxWidth >= 1000 && info.isSchool) {
+            if (c.maxWidth >= 1000 && info.isSchool && feed != null) {
               return IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -278,16 +296,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 donut,
-                if (info.isSchool) ...[const SizedBox(height: 20), feed],
+                if (info.isSchool && feed != null) ...[
+                  const SizedBox(height: 20),
+                  feed,
+                ],
               ],
             );
           },
         ),
-        const SizedBox(height: 24),
-        DevicesSummaryCard(
-          devices: data.devices,
-          onManageDevices: () => widget.onNavigate(NavigationTab.devices),
-        ),
+        if (devices != null) ...[
+          const SizedBox(height: 24),
+          DevicesSummaryCard(
+            devices: devices,
+            canManage: scope.can(P.devicesManage),
+            onManageDevices: () => widget.onNavigate(NavigationTab.devices),
+          ),
+        ],
       ],
     );
   }

@@ -19,7 +19,9 @@ import '../common/app_text_field.dart';
 /// لغير المعلمين (حارس، مستخدمة) يُترك فارغاً ويُكتب الاسم في الملاحظة.
 class ExpenseFormDialog extends StatefulWidget {
   final List<ExpenseCategory> categories;
-  final List<Teacher> teachers;
+
+  /// null = الحساب لا يرى المعلمين، فيُخفى حقل المعلم.
+  final List<Teacher>? teachers;
   final String academicYear;
   final Future<void> Function(
     int categoryId,
@@ -41,7 +43,7 @@ class ExpenseFormDialog extends StatefulWidget {
   static Future<bool> show(
     BuildContext context, {
     required List<ExpenseCategory> categories,
-    required List<Teacher> teachers,
+    required List<Teacher>? teachers,
     required String academicYear,
     required Future<void> Function(int, int, DateTime, String, int?) onSubmit,
   }) async =>
@@ -108,10 +110,10 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
   @override
   Widget build(BuildContext context) {
     final salary = _category.isSalary;
-    final active = widget.teachers
-        .where((t) => t.status == TeacherStatus.active)
-        .toList();
-    final teachers = active.isEmpty ? widget.teachers : active;
+    final all = widget.teachers ?? const <Teacher>[];
+    final active = all.where((t) => t.status == TeacherStatus.active).toList();
+    final teachers = active.isEmpty ? all : active;
+    final pickTeacher = salary && widget.teachers != null;
     return AppDialog(
       maxWidth: 640,
       icon: LucideIcons.receipt,
@@ -182,7 +184,7 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
                     ],
                   ),
                 ),
-                if (salary) ...[
+                if (pickTeacher) ...[
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -207,9 +209,14 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
             ),
             if (salary) ...[
               const SizedBox(height: 6),
-              const Text(
-                'لغير المعلمين (حارس، مستخدمة) اترك المعلم فارغاً واكتب اسم الشخص في الملاحظة.',
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              Text(
+                pickTeacher
+                    ? 'لغير المعلمين (حارس، مستخدمة) اترك المعلم فارغاً واكتب اسم الشخص في الملاحظة.'
+                    : 'اكتب اسم صاحب الراتب في الملاحظة.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textMuted,
+                ),
               ),
             ],
             const SizedBox(height: 16),

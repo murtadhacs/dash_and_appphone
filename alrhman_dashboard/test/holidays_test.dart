@@ -91,6 +91,8 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: HolidayControls(
+            canManage: true,
+            canNotify: true,
             api: api,
             onChanged: () async {
               changed++;

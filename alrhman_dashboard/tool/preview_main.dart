@@ -39,7 +39,10 @@ Future<void> main() async {
 
   final store = MemoryTokenStore();
   await store.save(token: fakeToken, username: 'أ. أحمد السعدي');
-  final client = ApiClient(baseUrl: 'http://preview.local', client: server.client);
+  final client = ApiClient(
+    baseUrl: 'http://preview.local',
+    client: server.client,
+  );
   final services = AppServices(client, AdminApi(client, store), store);
   runApp(AlrhmanApp(services: services));
 }

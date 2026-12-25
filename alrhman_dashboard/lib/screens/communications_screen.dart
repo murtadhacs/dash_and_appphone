@@ -8,6 +8,9 @@ import 'broadcasts_screen.dart';
 /// القسم يتحدد من الشريط الجانبي أو من مفتاح التبويبات أعلى الصفحة.
 class CommunicationsScreen extends StatelessWidget {
   final bool showBroadcasts;
+
+  /// القسمان المسموحان؛ المفتاح يظهر عند السماح بهما معاً فقط.
+  final bool canBanners, canBroadcasts;
   final ValueChanged<bool>? onSwitch;
   final bool openAddOnStart;
   final VoidCallback? onStartHandled;
@@ -15,6 +18,8 @@ class CommunicationsScreen extends StatelessWidget {
   const CommunicationsScreen({
     super.key,
     this.showBroadcasts = false,
+    required this.canBanners,
+    required this.canBroadcasts,
     this.onSwitch,
     this.openAddOnStart = false,
     this.onStartHandled,
@@ -22,11 +27,13 @@ class CommunicationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = SegTabs<bool>(
-      items: const [(false, 'البنرات'), (true, 'الإشعارات الجماعية')],
-      value: showBroadcasts,
-      onChanged: (v) => onSwitch?.call(v),
-    );
+    final tabs = canBanners && canBroadcasts
+        ? SegTabs<bool>(
+            items: const [(false, 'البنرات'), (true, 'الإشعارات الجماعية')],
+            value: showBroadcasts,
+            onChanged: (v) => onSwitch?.call(v),
+          )
+        : null;
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 260),
       child: showBroadcasts

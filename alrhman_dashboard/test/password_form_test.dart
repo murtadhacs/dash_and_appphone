@@ -69,6 +69,7 @@ void main() {
                 rfidTag: '1002',
               ),
             ],
+            showPhone: true,
             onEdit: (_) {},
             onDelete: (_) {},
           ),

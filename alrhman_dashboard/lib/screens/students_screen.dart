@@ -5,6 +5,7 @@ import '../api/admin_api.dart';
 import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
+import '../core/permissions.dart';
 import '../models/student.dart';
 import '../services/excel_export_service.dart';
 import '../widgets/common/app_button.dart';
@@ -46,6 +47,12 @@ class _StudentsScreenState extends State<StudentsScreen> {
   bool _loading = true;
 
   AdminApi get _api => AppScope.of(context).api;
+  bool _can(String permission) => AppScope.of(context).can(permission);
+
+  /// نموذج الطالب يبني على هاتف ولي الأمر (مسجّل أم جديد)، فلا يُفتح دون رؤيته:
+  /// وإلا أُرسلت بيانات ولي الأمر فارغة أو أُعيد تعيين كلمة مرور ولي أمر مسجّل.
+  bool get _canAdd => _can(P.studentsCreate) && _can(P.studentsContacts);
+  bool get _canEdit => _can(P.studentsEdit) && _can(P.studentsContacts);
 
   @override
   void didChangeDependencies() {
@@ -71,7 +78,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
         _students = list;
         _loading = false;
       });
-      if (widget.openAddOnStart) {
+      if (widget.openAddOnStart && _canAdd) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           widget.onStartHandled?.call();
@@ -143,6 +150,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
     final saved = await StudentFormDialog.show(
       context,
       editing: s,
+      canResetPin: _can(P.parentsResetPin),
       knownParentPhones: _knownParentPhones,
       knownStudents: _students ?? const [],
       knownGrades: _distinct((s) => s.grade),
@@ -187,7 +195,10 @@ class _StudentsScreenState extends State<StudentsScreen> {
 
   Future<void> _exportExcel() async {
     try {
-      final saved = await ExcelExportService.exportStudents(_filtered);
+      final saved = await ExcelExportService.exportStudents(
+        _filtered,
+        withPhone: _can(P.studentsContacts),
+      );
       if (!saved || !mounted) return;
       showAppToast(context, 'تم حفظ كشف الطلاب بصيغة Excel');
     } catch (_) {
@@ -211,19 +222,24 @@ class _StudentsScreenState extends State<StudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final contacts = _can(P.studentsContacts);
     final header = PageHeader(
       title: 'الطلاب وأولياء الأمور',
       search: HeaderSearch(
         controller: _search,
-        hint: 'ابحث بالاسم أو الهاتف أو RFID',
+        hint: contacts
+            ? 'ابحث بالاسم أو الهاتف أو RFID'
+            : 'ابحث بالاسم أو RFID',
         onChanged: (_) => setState(() {}),
       ),
-      cta: AppButton(
-        label: 'إضافة طالب',
-        icon: LucideIcons.userPlus,
-        style: AppButtonStyle.amber,
-        onPressed: _students == null ? null : _openAdd,
-      ),
+      cta: !_canAdd
+          ? null
+          : AppButton(
+              label: 'إضافة طالب',
+              icon: LucideIcons.userPlus,
+              style: AppButtonStyle.amber,
+              onPressed: _students == null ? null : _openAdd,
+            ),
     );
     if (_students == null) {
       return Column(
@@ -260,11 +276,13 @@ class _StudentsScreenState extends State<StudentsScreen> {
               value: '${all.length}',
               icon: LucideIcons.graduationCap,
             ),
-            KpiTile(
-              label: 'أولياء الأمور',
-              value: '$parents',
-              icon: LucideIcons.users,
-            ),
+            // العدد محسوب من الهواتف؛ دون رؤيتها يُخفى بدل عرض صفر.
+            if (contacts)
+              KpiTile(
+                label: 'أولياء الأمور',
+                value: '$parents',
+                icon: LucideIcons.users,
+              ),
             KpiTile(
               label: 'بدون RFID حقيقي',
               value: '$withoutRfid',
@@ -330,8 +348,9 @@ class _StudentsScreenState extends State<StudentsScreen> {
         const SizedBox(height: 20),
         StudentsTableCard(
           students: filtered,
-          onEdit: _openEdit,
-          onDelete: _confirmDelete,
+          showPhone: contacts,
+          onEdit: _canEdit ? _openEdit : null,
+          onDelete: _can(P.studentsArchive) ? _confirmDelete : null,
         ),
       ],
     );

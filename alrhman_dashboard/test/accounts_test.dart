@@ -66,6 +66,7 @@ Future<void> _pump(WidgetTester t, FakeServer server, Widget screen) async {
   final client = ApiClient(baseUrl: 'https://fake.test', client: server.client);
   final services = AppServices(client, AdminApi(client, store), store);
   await services.api.restoreSession();
+  await services.api.refreshMe();
   await t.pumpWidget(
     AppScope(
       services: services,

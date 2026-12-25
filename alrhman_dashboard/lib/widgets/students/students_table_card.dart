@@ -15,14 +15,18 @@ import '../ui/ui_table.dart';
 /// جدول الطلاب كما في Figma: RFID، الطالب، الصف والشعبة، ولي الأمر، الهاتف، الإجراءات.
 class StudentsTableCard extends StatelessWidget {
   final List<Student> students;
-  final ValueChanged<Student> onEdit;
-  final ValueChanged<Student> onDelete;
+
+  /// null = لا يملك الحساب الصلاحية، فيُخفى الزر.
+  final ValueChanged<Student>? onEdit;
+  final ValueChanged<Student>? onDelete;
+  final bool showPhone;
 
   const StudentsTableCard({
     super.key,
     required this.students,
     required this.onEdit,
     required this.onDelete,
+    required this.showPhone,
   });
 
   static final _dateFmt = DateFormat('d MMMM y', 'ar');
@@ -34,13 +38,14 @@ class StudentsTableCard extends StatelessWidget {
       child: students.isEmpty
           ? const EmptyView(message: 'لا يوجد طلاب مطابقون')
           : UiTable(
-              columns: const [
-                UiCol('RFID', flex: 2, minWidth: 140),
-                UiCol('الطالب', flex: 4, minWidth: 230),
-                UiCol('الصف والشعبة', flex: 3, minWidth: 170),
-                UiCol('ولي الأمر', flex: 3, minWidth: 160),
-                UiCol('الهاتف', flex: 2, minWidth: 140),
-                UiCol('الإجراءات', flex: 2, minWidth: 110),
+              columns: [
+                const UiCol('RFID', flex: 2, minWidth: 140),
+                const UiCol('الطالب', flex: 4, minWidth: 230),
+                const UiCol('الصف والشعبة', flex: 3, minWidth: 170),
+                const UiCol('ولي الأمر', flex: 3, minWidth: 160),
+                if (showPhone) const UiCol('الهاتف', flex: 2, minWidth: 140),
+                if (onEdit != null || onDelete != null)
+                  const UiCol('الإجراءات', flex: 2, minWidth: 110),
               ],
               rows: [for (final s in students) _row(s)],
             ),
@@ -76,23 +81,27 @@ class StudentsTableCard extends StatelessWidget {
             color: s.parentName.isEmpty ? AppColors.textMuted : AppColors.text,
           ),
         ),
-        s.parentPhone.isEmpty
-            ? const Text('—', style: TextStyle(color: AppColors.textMuted))
-            : LtrText(IraqiPhone.display(s.parentPhone)),
+        if (showPhone)
+          s.parentPhone.isEmpty
+              ? const Text('—', style: TextStyle(color: AppColors.textMuted))
+              : LtrText(IraqiPhone.display(s.parentPhone)),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconActionButton(
-              icon: LucideIcons.pencil,
-              tooltip: 'تعديل بيانات الطالب',
-              onPressed: () => onEdit(s),
-            ),
-            const SizedBox(width: 8),
-            IconActionButton.danger(
-              icon: LucideIcons.userX,
-              tooltip: 'تعطيل الطالب',
-              onPressed: () => onDelete(s),
-            ),
+            if (onEdit != null) ...[
+              IconActionButton(
+                icon: LucideIcons.pencil,
+                tooltip: 'تعديل بيانات الطالب',
+                onPressed: () => onEdit!(s),
+              ),
+              const SizedBox(width: 8),
+            ],
+            if (onDelete != null)
+              IconActionButton.danger(
+                icon: LucideIcons.userX,
+                tooltip: 'تعطيل الطالب',
+                onPressed: () => onDelete!(s),
+              ),
           ],
         ),
       ],

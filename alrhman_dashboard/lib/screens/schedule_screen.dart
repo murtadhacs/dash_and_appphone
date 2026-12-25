@@ -4,6 +4,7 @@ import '../api/admin_api.dart';
 import '../api/api_exception.dart';
 import '../api/app_services.dart';
 import '../core/app_colors.dart';
+import '../core/permissions.dart';
 import '../models/schedule_class.dart';
 import '../models/schedule_period.dart';
 import '../widgets/common/app_card.dart';
@@ -53,6 +54,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   bool _quickHandled = false;
   static const _pageSize = 6;
   AdminApi get _api => AppScope.of(context).api;
+  bool get _canEdit => AppScope.of(context).can(P.scheduleEdit);
   String _classKey(ScheduleClass c) => '${c.grade}\u0000${c.section}';
   bool _complete(ScheduleClass c) =>
       c.dayCount == 5 && c.periodCount >= 25 && c.periodCount <= 30;
@@ -231,12 +233,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         hint: 'ابحث باسم الصف أو الشعبة',
         onChanged: (_) => setState(() => _page = 0),
       ),
-      cta: AppButton(
-        label: 'إضافة جدول',
-        icon: LucideIcons.plus,
-        style: AppButtonStyle.amber,
-        onPressed: _classes == null || _editing ? null : _quickSchedule,
-      ),
+      cta: !_canEdit
+          ? null
+          : AppButton(
+              label: 'إضافة جدول',
+              icon: LucideIcons.plus,
+              style: AppButtonStyle.amber,
+              onPressed: _classes == null || _editing ? null : _quickSchedule,
+            ),
     );
     if (_classes == null) {
       return Column(
@@ -499,6 +503,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         status: _statusPill(c),
                         selected: _isSelected(c),
                         onTap: () => _select(c),
+                        canEdit: _canEdit,
                         onEdit: _editing ? null : () => _edit(c),
                       ),
                     ),
@@ -559,7 +564,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         CardTitle(
           _selected == null ? 'معاينة الجدول' : 'معاينة: ${_selected!.label}',
           trailing: [
-            if (_selected != null)
+            if (_selected != null && _canEdit)
               AppButton(
                 label: (_periods?.isEmpty ?? _selected!.periodCount == 0)
                     ? 'إعداد الجدول'
@@ -596,15 +601,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.textSub),
           ),
-          const SizedBox(height: 16),
-          Center(
-            child: AppButton(
-              label: 'إعداد جدول الصف',
-              icon: LucideIcons.plus,
-              style: AppButtonStyle.amber,
-              onPressed: _editing ? null : () => _edit(_selected!),
+          if (_canEdit) ...[
+            const SizedBox(height: 16),
+            Center(
+              child: AppButton(
+                label: 'إعداد جدول الصف',
+                icon: LucideIcons.plus,
+                style: AppButtonStyle.amber,
+                onPressed: _editing ? null : () => _edit(_selected!),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
         ] else if (_periods != null)
           _weekTable(),
@@ -808,6 +815,7 @@ class _ClassGridCard extends StatelessWidget {
   final Widget status;
   final bool selected;
   final VoidCallback onTap;
+  final bool canEdit;
   final VoidCallback? onEdit;
 
   const _ClassGridCard({
@@ -815,6 +823,7 @@ class _ClassGridCard extends StatelessWidget {
     required this.status,
     required this.selected,
     required this.onTap,
+    required this.canEdit,
     required this.onEdit,
   });
 
@@ -853,14 +862,16 @@ class _ClassGridCard extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               status,
-              const SizedBox(height: 10),
-              AppButton(
-                label: c.periodCount == 0 ? 'إعداد' : 'تعديل',
-                icon: LucideIcons.pencil,
-                style: AppButtonStyle.outline,
-                small: true,
-                onPressed: onEdit,
-              ),
+              if (canEdit) ...[
+                const SizedBox(height: 10),
+                AppButton(
+                  label: c.periodCount == 0 ? 'إعداد' : 'تعديل',
+                  icon: LucideIcons.pencil,
+                  style: AppButtonStyle.outline,
+                  small: true,
+                  onPressed: onEdit,
+                ),
+              ],
             ],
           ),
         ),
