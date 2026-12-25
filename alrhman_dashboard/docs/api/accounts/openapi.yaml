@@ -1,0 +1,1402 @@
+openapi: 3.0.3
+info:
+  title: 'Future Kids API: staff accounts, roles and permissions (admin dashboard)'
+  version: 1.23.0
+  license:
+    name: Proprietary (all rights reserved)
+  description: 'Staff accounts, roles, permissions, account activation, /me and the password change, plus the login (whose response now carries roles and permissions), self-contained: every operation, schema, response, parameter and security scheme they use is in this file. Every other admin operation now names its permission in x-required-permission and may answer 403 "Missing permission: <name>": see flutter_api.yaml. Derived from future_kids_api.yaml (the source of truth) for API 1.23.0.'
+servers:
+  - url: https://futurekids-staging.up.railway.app
+    description: Staging (Railway)
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Parent App
+    description: |
+      Used by the Flutter parent app. `POST /api/mobile/login` and `GET /api/mobile/settings`
+      are public; every other parent operation needs the parent token.
+  - name: Admin Dashboard
+    description: Used by the school's admin dashboard. Every operation except login needs the admin token.
+  - name: System
+    description: Liveness check for monitoring.
+  - name: Hardware (internal)
+    description: |
+      Called only by the ZKTeco attendance devices. **Not for app clients.** These operations
+      stay in this file because it is the single contract for every route the server registers
+      (RULES.md §4). To produce a copy without them, run
+      `npx @redocly/cli bundle flutter -o flutter_api.yaml` (see `redocly.yaml`).
+paths:
+  /api/admin/login:
+    post:
+      tags:
+        - Admin Dashboard
+      operationId: adminLogin
+      summary: Admin login
+      description: |
+        Returns an admin token valid for 7 days, with the account's roles and permissions. The
+        username must match exactly as stored. Unknown usernames, wrong passwords, pending
+        accounts (not activated yet) and deactivated accounts all get the same answer in the same
+        time.
+
+        **Rate limit:** only failed attempts count, in fixed 15-minute windows. After 5 failures
+        for one username from one client IP, that username is refused from that IP; after 20
+        failures from one client IP across all usernames, that IP is refused. Both answer 429
+        with `Retry-After` (seconds) until their window ends, even for the right password. The
+        admin can still log in from any other IP, so attackers cannot lock the admin out. Behind
+        a proxy the client IP comes from `X-Real-IP` or `X-Forwarded-For` only when the
+        connection is from a trusted proxy (`TRUSTED_PROXY_CIDRS`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminLoginRequest'
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminLoginResponse'
+        '400':
+          description: The body is not valid JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Invalid request
+        '401':
+          description: Unknown username or wrong password (the message is Arabic for "invalid login details").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: بيانات الدخول غير صحيحة
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyLoginAttempts'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/activate:
+    post:
+      tags:
+        - Admin Dashboard
+      operationId: activateAdminAccount
+      summary: Activate an account with its activation code
+      description: |
+        Sets the password of a pending account with the one-time activation code an account
+        manager gave its owner (`XXXXX-XXXXX`; case, dashes and spaces are ignored). A code is
+        valid for 48 hours, works once, stops working when a newer code is issued for the account,
+        and is locked after 5 wrong attempts (counted in the database, so a restart does not reset
+        them). An unknown or deactivated username and a wrong, expired, used or locked code all get
+        the same 400. Attempts also count in the admin login rate limits (429). The answer carries
+        no token: sign in with `POST /api/admin/login`. Recorded in the activity log as
+        `activate.success` or `activate.failed` (failed attempts with actor `unknown`); the code
+        and the password are never logged.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivateRequest'
+      responses:
+        '200':
+          description: Activated; the account can sign in with the new password.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                status: success
+                message: Account activated; sign in with the new password
+        '400':
+          description: |
+            Malformed JSON, a password outside the policy (10 to 72 bytes, not equal to the
+            username), or the uniform activation failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                failed:
+                  value:
+                    status: error
+                    message: Invalid or expired activation code
+                password:
+                  value:
+                    status: error
+                    message: new_password must be 10 to 72 bytes and differ from the username
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyLoginAttempts'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/me:
+    get:
+      tags:
+        - Admin Dashboard
+      operationId: getAdminMe
+      x-required-permission: authenticated
+      summary: The signed-in account
+      description: |
+        The signed-in account with its roles and effective permissions (catalogue order). Use the
+        permissions to show or hide dashboard screens; the server enforces them on every request,
+        and role changes apply from the next request.
+      security:
+        - AdminJWT: []
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMeResponse'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/me/password:
+    put:
+      tags:
+        - Admin Dashboard
+      operationId: changeAdminPassword
+      x-required-permission: authenticated
+      summary: Change your own password
+      description: |
+        Checks `current_password`, sets `new_password` (10 to 72 bytes, not equal to the username)
+        and signs out every other session of the account. The response carries a new token, so the
+        caller stays signed in: replace the stored token with it. Wrong current passwords count in
+        the admin login rate limit for the account (429). Recorded in the activity log as
+        `me.password_change`.
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '200':
+          description: Changed; use the new token from now on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordChangeResponse'
+        '400':
+          description: Malformed JSON or a new password outside the policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: new_password must be 10 to 72 bytes and differ from the username
+        '401':
+          description: No usable admin token, or `current_password` is wrong.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                wrongPassword:
+                  value:
+                    status: error
+                    message: current_password is incorrect
+                noToken:
+                  value:
+                    status: error
+                    message: Unauthorized
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyLoginAttempts'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/accounts:
+    get:
+      tags:
+        - Admin Dashboard
+      operationId: listAdminAccounts
+      x-required-permission: accounts.manage
+      summary: List admin accounts
+      description: |
+        Every admin account, oldest first, with its status (`active`, `pending` until activated,
+        `inactive` when deactivated) and roles. Accounts are never deleted.
+      security:
+        - AdminJWT: []
+      responses:
+        '200':
+          description: The accounts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountListResponse'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - Admin Dashboard
+      operationId: createAdminAccount
+      x-required-permission: accounts.manage
+      summary: Create a pending account
+      description: |
+        Creates a pending account (no password) with the given roles and returns its one-time
+        `activation_code`, shown only in this response: give it to the account's owner, who sets a
+        password with `POST /api/admin/activate`. The username is stored in lowercase, can never
+        be changed, and must not equal any existing username ignoring case. Recorded in the
+        activity log as `account.create` (never with the code).
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountCreateRequest'
+      responses:
+        '200':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountCreatedResponse'
+        '400':
+          $ref: '#/components/responses/AdminAccountBadRequest'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '409':
+          description: The username is taken (ignoring case).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: username is already taken
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags:
+        - Admin Dashboard
+      operationId: updateAdminAccount
+      x-required-permission: accounts.manage
+      summary: Change an account's name, roles or active state
+      description: |
+        Changes the fields sent and keeps the others; `role_ids` replaces the account's roles.
+        Deactivating signs the account out (its tokens get 401, also after a later reactivation)
+        and expires its open activation code, so a reactivated pending account needs a new code.
+        Refused with 403 when you deactivate your own account and with 409 when no active,
+        activated account would keep the manager role. Recorded in the activity log as
+        `account.update`.
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountUpdateRequest'
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountResponse'
+        '400':
+          $ref: '#/components/responses/AdminAccountBadRequest'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/AdminAccountNotFound'
+        '409':
+          $ref: '#/components/responses/LastAccountManager'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/accounts/activation-code:
+    post:
+      tags:
+        - Admin Dashboard
+      operationId: issueAdminActivationCode
+      x-required-permission: accounts.manage
+      summary: Issue a new activation code
+      description: |
+        Issues a new activation code for another account (for example a forgotten password).
+        The account becomes pending: its password is removed, it is signed out, and every older
+        code stops working. Not allowed for your own account (403; change your password instead)
+        or for a deactivated one (409), and refused with 409 when no active, activated account
+        would keep the manager role. Recorded in the activity log as `account.activation_code`.
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountIdRequest'
+      responses:
+        '200':
+          description: Issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivationCodeResponse'
+        '400':
+          $ref: '#/components/responses/AdminAccountBadRequest'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/AdminAccountNotFound'
+        '409':
+          $ref: '#/components/responses/LastAccountManager'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/roles:
+    get:
+      tags:
+        - Admin Dashboard
+      operationId: listAdminRoles
+      x-required-permission: accounts.manage
+      summary: List roles
+      description: |
+        Every role with its permissions and the number of accounts holding it. The `manager` role
+        (`is_system`) always holds the whole catalogue and cannot be changed or deleted.
+      security:
+        - AdminJWT: []
+      responses:
+        '200':
+          description: The roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoleListResponse'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - Admin Dashboard
+      operationId: createAdminRole
+      x-required-permission: accounts.manage
+      summary: Create a role
+      description: |
+        Creates a role with permissions from `GET /api/admin/permissions`; an unknown permission,
+        or `accounts.manage` (only the manager role holds it), is 400. Recorded in the activity
+        log as `role.create`.
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRoleCreateRequest'
+      responses:
+        '200':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoleResponse'
+        '400':
+          $ref: '#/components/responses/AdminRoleBadRequest'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '409':
+          $ref: '#/components/responses/AdminRoleConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags:
+        - Admin Dashboard
+      operationId: updateAdminRole
+      x-required-permission: accounts.manage
+      summary: Change a role
+      description: |
+        Changes the fields sent; `permissions` replaces the role's permissions and applies to its
+        accounts from their next request. An unknown permission, or `accounts.manage` (only the
+        manager role holds it), is 400; the manager role is refused with 403. Recorded in the
+        activity log as `role.update`.
+      security:
+        - AdminJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRoleUpdateRequest'
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoleResponse'
+        '400':
+          $ref: '#/components/responses/AdminRoleBadRequest'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/AdminRoleNotFound'
+        '409':
+          $ref: '#/components/responses/AdminRoleConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+        - Admin Dashboard
+      operationId: deleteAdminRole
+      x-required-permission: accounts.manage
+      summary: Delete a role
+      description: |
+        Deletes a role that no account holds (409 otherwise). The manager role is refused with
+        403. Recorded in the activity log as `role.delete`.
+      security:
+        - AdminJWT: []
+      parameters:
+        - $ref: '#/components/parameters/RoleIdQuery'
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                status: success
+                message: Role deleted
+        '400':
+          $ref: '#/components/responses/AdminRoleBadRequest'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '404':
+          $ref: '#/components/responses/AdminRoleNotFound'
+        '409':
+          $ref: '#/components/responses/AdminRoleConflict'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/permissions:
+    get:
+      tags:
+        - Admin Dashboard
+      operationId: listAdminPermissions
+      x-required-permission: accounts.manage
+      summary: The permission catalogue
+      description: |
+        Every permission a role can be given, in display order, with its group (for the role
+        matrix). The list is fixed in the server; new permissions reach the manager role
+        automatically. `accounts.manage` is left out: only the manager role holds it, so
+        managing accounts and roles means holding the manager role.
+      security:
+        - AdminJWT: []
+      responses:
+        '200':
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionListResponse'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/AdminForbidden'
+        '431':
+          $ref: '#/components/responses/HeaderTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    AdminJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Admin token from `POST /api/admin/login` (role `admin`, valid 7 days). It names the admin
+        account (claim `aid`); a token from before admin accounts had roles has none and gets 401,
+        so every admin signs in once after that release.
+  headers:
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+        minimum: 1
+      example: 30
+  parameters:
+    RoleIdQuery:
+      name: id
+      in: query
+      required: true
+      description: Role id. Missing, zero or not an integer returns 400; an id with no role returns 404.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+      example: 5
+  schemas:
+    ErrorResponse:
+      type: object
+      description: |
+        The body of every JSON error. `message` is human-readable (English, except admin login,
+        which answers in Arabic) and may change; branch on the HTTP status code.
+      properties:
+        status:
+          type: string
+          enum:
+            - error
+        message:
+          type: string
+      required:
+        - status
+        - message
+      example:
+        status: error
+        message: Invalid or expired token
+    MessageResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        message:
+          type: string
+      required:
+        - status
+        - message
+      example:
+        status: success
+        message: Setting saved
+    AdminLoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required:
+        - username
+        - password
+      description: A wrong or missing username or password returns 401, not 400.
+      example:
+        username: admin
+        password: example-password
+    AdminLoginResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+              description: |
+                Admin JWT (role `admin`), valid for 7 days. Send it as
+                `Authorization: Bearer <token>`.
+            roles:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoleRef'
+            permissions:
+              type: array
+              description: The account's effective permissions, in catalogue order.
+              items:
+                type: string
+          required:
+            - token
+            - roles
+            - permissions
+      required:
+        - status
+        - data
+      example:
+        status: success
+        data:
+          token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.EXAMPLE-ADMIN-PAYLOAD.EXAMPLE-SIGNATURE
+          roles:
+            - id: 1
+              name: manager
+          permissions:
+            - students.view_basic
+            - students.view_contacts
+            - accounts.manage
+    RoleRef:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+        name:
+          type: string
+      required:
+        - id
+        - name
+      example:
+        id: 1
+        name: manager
+    AdminMe:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+        username:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleRef'
+        permissions:
+          type: array
+          description: Effective permissions (the union of the account's roles), in catalogue order.
+          items:
+            type: string
+      required:
+        - id
+        - username
+        - display_name
+        - roles
+        - permissions
+      example:
+        id: 1
+        username: admin
+        display_name: null
+        roles:
+          - id: 1
+            name: manager
+        permissions:
+          - students.view_basic
+          - students.view_contacts
+          - accounts.manage
+    AdminMeResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        data:
+          $ref: '#/components/schemas/AdminMe'
+      required:
+        - status
+        - data
+      example:
+        status: success
+        data:
+          id: 1
+          username: admin
+          display_name: null
+          roles:
+            - id: 1
+              name: manager
+          permissions:
+            - students.view_basic
+            - accounts.manage
+    PasswordChangeRequest:
+      type: object
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          description: 10 to 72 bytes, not equal to the username (ignoring case).
+      required:
+        - current_password
+        - new_password
+      example:
+        current_password: example-current-password
+        new_password: example-new-password
+    PasswordChangeResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            token:
+              type: string
+              description: A new admin JWT; every older token of the account stopped working.
+          required:
+            - token
+      required:
+        - status
+        - message
+        - data
+      example:
+        status: success
+        message: Password changed
+        data:
+          token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.EXAMPLE-ADMIN-PAYLOAD.EXAMPLE-SIGNATURE
+    ActivateRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        code:
+          type: string
+          description: The activation code; case, dashes and spaces are ignored.
+        new_password:
+          type: string
+          description: 10 to 72 bytes, not equal to the username (ignoring case).
+      required:
+        - username
+        - code
+        - new_password
+      example:
+        username: sara
+        code: ABCDE-FGHJK
+        new_password: example-new-password
+    AdminAccount:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+        username:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - active
+            - pending
+            - inactive
+          description: |
+            `pending` until the owner activates it with the code; `inactive` when deactivated
+            (deactivation wins over pending).
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleRef'
+        created_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - username
+        - display_name
+        - status
+        - roles
+        - created_at
+      example:
+        id: 4
+        username: sara
+        display_name: Sara Example
+        status: active
+        roles:
+          - id: 3
+            name: accountant
+        created_at: '2026-12-20T10:15:00+03:00'
+    AdminAccountListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAccount'
+      required:
+        - status
+        - data
+      example:
+        status: success
+        data:
+          - id: 1
+            username: admin
+            display_name: null
+            status: active
+            roles:
+              - id: 1
+                name: manager
+            created_at: '2026-01-02T09:00:00+03:00'
+    AdminAccountCreateRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{3,50}$
+          description: Stored in lowercase; must not equal any existing username ignoring case.
+        display_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        role_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int32
+            minimum: 1
+      required:
+        - username
+        - role_ids
+      example:
+        username: sara
+        display_name: Sara Example
+        role_ids:
+          - 3
+    AdminAccountUpdateRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+        display_name:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: An empty or blank string clears it; leaving it out or null keeps it.
+        role_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int32
+            minimum: 1
+        is_active:
+          type: boolean
+      required:
+        - id
+      example:
+        id: 4
+        role_ids:
+          - 2
+          - 3
+        is_active: true
+    AdminAccountIdRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+      required:
+        - id
+      example:
+        id: 4
+    ActivationCode:
+      type: object
+      properties:
+        activation_code:
+          type: string
+          pattern: ^[2-9A-HJKMNP-Z]{5}-[2-9A-HJKMNP-Z]{5}$
+          description: Shown only in this response; the server stores only its hash.
+        activation_expires_at:
+          type: string
+          format: date-time
+      required:
+        - activation_code
+        - activation_expires_at
+      example:
+        activation_code: ABCDE-FGHJK
+        activation_expires_at: '2026-12-22T10:15:00+03:00'
+    ActivationCodeResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ActivationCode'
+      required:
+        - status
+        - message
+        - data
+      example:
+        status: success
+        message: Activation code issued; the account must be activated again
+        data:
+          activation_code: ABCDE-FGHJK
+          activation_expires_at: '2026-12-22T10:15:00+03:00'
+    AdminAccountCreatedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            account:
+              $ref: '#/components/schemas/AdminAccount'
+            activation_code:
+              type: string
+              pattern: ^[2-9A-HJKMNP-Z]{5}-[2-9A-HJKMNP-Z]{5}$
+              description: Shown only in this response; the server stores only its hash.
+            activation_expires_at:
+              type: string
+              format: date-time
+          required:
+            - account
+            - activation_code
+            - activation_expires_at
+      required:
+        - status
+        - message
+        - data
+      example:
+        status: success
+        message: Account created; give the activation code to its owner
+        data:
+          account:
+            id: 4
+            username: sara
+            display_name: Sara Example
+            status: pending
+            roles:
+              - id: 3
+                name: accountant
+            created_at: '2026-12-20T10:15:00+03:00'
+          activation_code: ABCDE-FGHJK
+          activation_expires_at: '2026-12-22T10:15:00+03:00'
+    AdminAccountResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminAccount'
+      required:
+        - status
+        - message
+        - data
+      example:
+        status: success
+        message: Account updated
+        data:
+          id: 4
+          username: sara
+          display_name: Sara Example
+          status: inactive
+          roles:
+            - id: 3
+              name: accountant
+          created_at: '2026-12-20T10:15:00+03:00'
+    AdminRole:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+        name:
+          type: string
+        description:
+          type: string
+        is_system:
+          type: boolean
+          description: True only for `manager`, which holds the whole catalogue and cannot be changed.
+        permissions:
+          type: array
+          items:
+            type: string
+        account_count:
+          type: integer
+          format: int32
+          minimum: 0
+      required:
+        - id
+        - name
+        - description
+        - is_system
+        - permissions
+        - account_count
+      example:
+        id: 4
+        name: viewer
+        description: Read-only
+        is_system: false
+        permissions:
+          - students.view_basic
+          - attendance.view
+        account_count: 2
+    AdminRoleListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRole'
+      required:
+        - status
+        - data
+      example:
+        status: success
+        data:
+          - id: 1
+            name: manager
+            description: Full access
+            is_system: true
+            permissions:
+              - students.view_basic
+              - accounts.manage
+            account_count: 1
+    AdminRoleResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminRole'
+      required:
+        - status
+        - message
+        - data
+      example:
+        status: success
+        message: Role created
+        data:
+          id: 5
+          name: secretary
+          description: Front desk
+          is_system: false
+          permissions:
+            - students.view_basic
+            - students.view_contacts
+          account_count: 0
+    AdminRoleCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 200
+        permissions:
+          type: array
+          description: Names from `GET /api/admin/permissions`; an unknown name, or `accounts.manage` (only the manager role holds it), is 400.
+          items:
+            type: string
+      required:
+        - name
+      example:
+        name: secretary
+        description: Front desk
+        permissions:
+          - students.view_basic
+          - students.view_contacts
+    AdminRoleUpdateRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int32
+          minimum: 1
+        name:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 200
+        permissions:
+          type: array
+          description: Replaces the role's permissions; names from `GET /api/admin/permissions` (an unknown name, or `accounts.manage`, is 400).
+          items:
+            type: string
+      required:
+        - id
+      example:
+        id: 5
+        permissions:
+          - students.view_basic
+    Permission:
+      type: object
+      properties:
+        name:
+          type: string
+        group:
+          type: string
+      required:
+        - name
+        - group
+      example:
+        name: students.view_basic
+        group: students
+    PermissionListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+      required:
+        - status
+        - data
+      example:
+        status: success
+        data:
+          - name: students.view_basic
+            group: students
+          - name: students.view_contacts
+            group: students
+  responses:
+    AdminAccountBadRequest:
+      description: Malformed JSON or an invalid field (username, display_name, role_ids or id).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: role_ids must list at least one existing role id
+    AdminAccountNotFound:
+      description: No account has this id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Account not found
+    LastAccountManager:
+      description: |
+        The change would leave no active, activated account with the manager role (the only role
+        with `accounts.manage`), or (for a new activation code) the account is deactivated.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: At least one active account must keep the manager role
+    AdminRoleBadRequest:
+      description: Malformed JSON, a missing or too long name, an unknown permission, `accounts.manage` (only the manager role holds it), or a bad id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: 'unknown permission: students.fly'
+    AdminRoleNotFound:
+      description: No role has this id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Role not found
+    AdminRoleConflict:
+      description: |
+        The name is taken, or the role is still assigned to accounts (delete).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: The role is assigned to accounts; remove it from them first
+    AdminUnauthorized:
+      description: |
+        No usable admin token: missing, malformed, expired, signed with another key, issued before
+        the account's password changed or it got a new activation code, from before admin
+        accounts (no `aid` claim), or for an account that is deactivated, pending or gone. Log in
+        again.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Unauthorized
+    AdminForbidden:
+      description: |
+        A valid token without the admin role (for example a parent token: message `Forbidden`),
+        an account without the permission the operation needs (message
+        `Missing permission: <name>`, several joined by ` or `), or a request the operation
+        refuses for this account (its description says when).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Forbidden
+    TooManyLoginAttempts:
+      description: Too many failed login attempts; see the operation's rate limit.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Too many failed login attempts. Try again later.
+    PayloadTooLarge:
+      description: The request body is larger than 64 KiB.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Request body too large
+    HeaderTooLarge:
+      description: |
+        The request line and headers exceed 64 KiB (plus up to 8 KiB of read-buffer tolerance).
+        Sent by the HTTP server before routing, as plain text.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: 431 Request Header Fields Too Large
+    InternalError:
+      description: Unexpected server or database error. Details are only in the server log.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: Database error
+x-tagGroups:
+  - name: Parent app (Flutter)
+    tags:
+      - Parent App
+  - name: Admin dashboard
+    tags:
+      - Admin Dashboard
+  - name: Operations
+    tags:
+      - System
+  - name: Internal
+    tags:
+      - Hardware (internal)
+x-transport-responses:
+  '404':
+    description: No route has this path (any method). Not sent for `/health` or `/iclock/*`.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorResponse'
+        example:
+          status: error
+          message: Not found
+  '405':
+    description: |
+      The path exists but not with this method. Sent before authentication, so a request with
+      the wrong method gets 405 even without a token. Not sent for `/health` or `/iclock/*`.
+    headers:
+      Allow:
+        description: The methods the path supports.
+        schema:
+          type: string
+        example: GET, HEAD
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorResponse'
+        example:
+          status: error
+          message: Method not allowed
